@@ -6,8 +6,9 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="${MYSCOUTEE_PACKAGING_PROJECT_ROOT:?Select a project with the packaging CLI.}"
 source "${SCRIPT_DIR}/../lib/release-config.sh"
 release_config_load "${REPO_ROOT}"
+release_image_compatibility "$REPO_ROOT"
 SERVER_DIR="${REPO_ROOT}/server"
-FRONTEND_DIR="${REPO_ROOT}/frontend"
+FRONTEND_DIR="$(release_frontend_directory "$REPO_ROOT")"
 
 read_version() {
   sed -n 's/^MYSCOUTEE_VERSION=//p' "${SERVER_DIR}/.env" | head -n 1
@@ -35,7 +36,7 @@ FRONTEND_BUILD_SCRIPT="${FRONTEND_BUILD_SCRIPT:-$(release_config_value .build.fr
 
 if [[ "${BUILD_FRONTEND}" == "true" ]]; then
   (cd "${FRONTEND_DIR}" && npm run "${FRONTEND_BUILD_SCRIPT}")
-  # Production nginx consumes frontend/prod through its named build context.
+  # Production nginx consumes the production bundle through its named build context.
   # The dev nginx output is owned exclusively by the dev synchronizer.
 fi
 

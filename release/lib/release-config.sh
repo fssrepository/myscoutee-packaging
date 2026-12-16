@@ -16,6 +16,31 @@ release_config_load() {
   RELEASE_DEBIAN_SETTINGS="$(jq -es '.[0].lifecycle * (.[1] // {})' "${debian_inputs[@]}")" || return 1
 }
 
+release_frontend_directory() {
+  local project="$1" path=frontend
+  if [[ -n "${MYSCOUTEE_FRONTEND_DIR:-}" ]]; then
+    printf '%s\n' "$MYSCOUTEE_FRONTEND_DIR"
+    return
+  fi
+  if [[ -f "$project/.gitmodules" ]]; then
+    path="$(git config --file "$project/.gitmodules" --get submodule.frontend.path)" || return 1
+  fi
+  printf '%s/%s\n' "$project" "$path"
+}
+
+release_image_compatibility() {
+  local policy="$1/config/ci/project.json" versions="${MYSCOUTEE_COMPATIBLE_PACKAGE_VERSIONS:-}"
+  if [[ ! -v MYSCOUTEE_COMPATIBLE_PACKAGE_VERSIONS && -f "$policy" ]]; then
+    versions="$(jq -er '.variables.MYSCOUTEE_COMPATIBLE_PACKAGE_VERSIONS // "" | strings' "$policy")" || return 1
+  fi
+  local version='[0-9]+\.[0-9]+\.[0-9]+(-qa\.[0-9]+)?'
+  if [[ -n "$versions" && ! "$versions" =~ ^${version}(,${version})*$ ]]; then
+    echo 'Invalid MYSCOUTEE_COMPATIBLE_PACKAGE_VERSIONS' >&2
+    return 1
+  fi
+  export MYSCOUTEE_COMPATIBLE_PACKAGE_VERSIONS="$versions"
+}
+
 release_config_value() {
   jq -er "$1" <<< "$RELEASE_SETTINGS"
 }

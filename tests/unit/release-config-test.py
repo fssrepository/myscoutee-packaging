@@ -36,6 +36,36 @@ class ReleaseConfiguration(unittest.TestCase):
             '_', str(ROOT / 'release/lib/release-config.sh'), str(self.root)], text=True)
         self.assertEqual(output.splitlines(), ['build:custom', DEFAULTS['build']['nginxNativeImage'], 'registry.invalid/mongo:fixture'])
 
+    def test_release_frontend_follows_the_product_submodule_path(self):
+        for path in (None, 'frontend', 'myscoutee-frontend'):
+            if path:
+                (self.root / '.gitmodules').write_text(f'[submodule "frontend"]\npath = {path}\n')
+            actual = subprocess.check_output(['bash', '-c', 'unset MYSCOUTEE_FRONTEND_DIR; source "$1"; release_frontend_directory "$2"',
+                '_', ROOT / 'release/lib/release-config.sh', self.root], text=True)
+            self.assertEqual(actual.strip(), str(self.root / (path or 'frontend')))
+
+    def test_explicit_frontend_directory_overrides_checkout(self):
+        actual = subprocess.check_output(['bash', '-c',
+            'source "$1"; MYSCOUTEE_FRONTEND_DIR="$2/custom web" release_frontend_directory "$2"',
+            '_', ROOT / 'release/lib/release-config.sh', self.root], text=True)
+        self.assertEqual(actual.strip(), str(self.root / 'custom web'))
+
+    def test_image_compatibility_uses_product_versions_and_respects_explicit_empty(self):
+        def read(*args):
+            return subprocess.run(['bash', '-ec',
+                'unset MYSCOUTEE_COMPATIBLE_PACKAGE_VERSIONS; source "$1"; '
+                'if (( $# == 3 )); then MYSCOUTEE_COMPATIBLE_PACKAGE_VERSIONS="$3"; fi; '
+                'release_image_compatibility "$2"; printenv MYSCOUTEE_COMPATIBLE_PACKAGE_VERSIONS',
+                '_', ROOT / 'release/lib/release-config.sh', self.root, *args], text=True, capture_output=True)
+        self.assertEqual(read().stdout, '\n')
+        policy = self.root / 'config/ci/project.json'
+        policy.parent.mkdir()
+        policy.write_text(json.dumps({'variables': {'MYSCOUTEE_COMPATIBLE_PACKAGE_VERSIONS': '1.5.0'}}))
+        self.assertEqual(read().stdout, '1.5.0\n')
+        self.assertEqual(read('').stdout, '\n')
+        self.assertEqual(read('1.5.1,1.5.2-qa.1').stdout, '1.5.1,1.5.2-qa.1\n')
+        self.assertNotEqual(read('1.5.*').returncode, 0)
+
     def test_malformed_settings_fail(self):
         (self.config / 'settings.json').write_text('{"schemaVersion": 2}')
         result = subprocess.run(['bash', '-c', 'source "$1"; release_config_load "$2"',

@@ -9,8 +9,9 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="${MYSCOUTEE_PACKAGING_PROJECT_ROOT:?Select a project with the packaging CLI.}"
 source "${SCRIPT_DIR}/../lib/release-config.sh"
 release_config_load "${REPO_ROOT}"
+release_image_compatibility "$REPO_ROOT"
 SERVER_DIR="${MYSCOUTEE_SERVER_DIR:-${REPO_ROOT}/server}"
-FRONTEND_DIR="${MYSCOUTEE_FRONTEND_DIR:-${REPO_ROOT}/frontend}"
+FRONTEND_DIR="$(release_frontend_directory "$REPO_ROOT")"
 
 mapfile -t PRIVATE_BUILD_SERVICES < <(release_config_value '.build.privateBuildServices[]')
 mapfile -t PRIVATE_RELOAD_SERVICES < <(release_config_value '.build.privateReloadServices[]')
@@ -58,7 +59,7 @@ Options:
 
 Environment:
   MYSCOUTEE_SERVER_DIR       Defaults to <repo>/server.
-  MYSCOUTEE_FRONTEND_DIR     Defaults to <repo>/frontend.
+  MYSCOUTEE_FRONTEND_DIR     Defaults to the frontend submodule path.
   MYSCOUTEE_VERSION          Defaults to server/.env MYSCOUTEE_VERSION, then 1.4.0.
   NGINX_BASE_IMAGE           Defaults to myscoutee-nginx:${MYSCOUTEE_VERSION}-base.
   NGINX_PRODUCTION_IMAGE     Defaults to myscoutee-nginx:${MYSCOUTEE_VERSION}-prod.

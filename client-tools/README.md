@@ -18,7 +18,20 @@ to `install.env` and restrict it to mode `0600`. The scripts use it by default;
 `CONFIG_FILE` can select another target. Local Netcup/VMware environment files
 stay in the same ignored configuration directory.
 
-In a downloaded client-tools archive, configuration stays beside the scripts:
+After verifying the DEB, extract the tools on the operator workstation.
+For the template use `package=myscoutee-template`.
+
+```bash
+package=myscoutee
+version=1.5.0
+mkdir -m 700 tools
+dpkg-deb --fsys-tarfile "${package}_${version}_amd64.deb" |
+  tar -xOf - "./usr/share/$package/${package}-client-tools_${version}.tar.gz" |
+  tar -xzf - -C tools
+cd tools
+```
+
+Keep the local configuration beside the scripts.
 
 ```bash
 cp install.env.example install.env
@@ -56,16 +69,13 @@ From a source checkout, rebuild only this small helper archive with:
 MYSCOUTEE_VERSION=1.0.0 npm --prefix config/packaging run client-tools
 ```
 
-This does not build or modify a DEB or any container image. A helper-only
-release may be newer than the client-tools copy embedded in an existing DEB;
-use the separately downloaded, signed helper archive for the latest host
-preparation script.
+The helper build leaves the DEB and container images unchanged.
 
 ## Partial update from GHCR, run on the server
 
 `install-temporary-image.sh` is an opt-in persistent partial image update for an existing
-running DEB deployment. Run it **on the deployment server**, from the separately
-downloaded and signature-verified client-tools archive. It does not replace the
+running DEB deployment. Run it **on the deployment server**, using the tools from the
+verified package or the signed deployment job. It does not replace the
 normal `install.sh` or DEB lifecycle, reset demo data, or record a different
 installed DEB. It changes only the selected service image key in the existing
 deployment environment (`/etc/myscoutee/myscoutee.env` on a packaged host). Do not run it concurrently with a

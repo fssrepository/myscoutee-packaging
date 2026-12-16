@@ -76,8 +76,8 @@ excluded.
 
 The convenience `build-debian-release.sh` wrapper also writes
 `myscoutee_<version>_<architecture>.deb.sha256` and
-`myscoutee-client-tools_<version>.tar.gz.sha256` beside the two artifacts for
-separate release attachment.
+`myscoutee-client-tools_<version>.tar.gz.sha256` beside the two local artifacts.
+Only the DEB checksum is included in the public upload list.
 
 That verifier directory also contains an optional, isolated read-only Chrome
 render smoke. It is a manual post-install check and never drives the pair-QA
@@ -292,18 +292,19 @@ Release metadata with an externally stored, pre-existing Ed25519 PKCS#8 key:
   --output-dir build/packaging/dist
 ```
 
-The GitHub Release assets may expose the DEB, its byte-identical client-tools
-archive, and generated
-`myscoutee-release_<version>.json`; the public key may also be published for
-convenience. Its complete printed SPKI SHA-256 fingerprint must be pinned
-through an independent channel. Neither the public key downloaded beside the
+Use `release/signing/prepare-release.py` for the complete signed update catalog.
+Publish the files in `RELEASE.json`'s `upload` list on the application repository.
+These are the DEB, its checksum, the release manifest, the signed update catalog
+and the public key. The installer contains the operator archive. Stable and lab
+signing compare the embedded archive with the local input byte for byte.
+Pin the full SPKI SHA-256 fingerprint through an independent channel. Neither the public key downloaded beside the
 artifacts nor a key embedded in the first package can establish its own trust.
 The signer never creates, copies, or packages the private key.
 
-The release manifest separately signs the standalone client-tools archive
+The release manifest separately signs the embedded client-tools archive
 with the domain `myscoutee-release-client-tools-v1`. Its embedded copy is also
 covered transitively by the DEB signature. The packaged
-`verify-release.sh` checks either downloaded artifact, both metadata
+`verify-release.sh` checks the DEB or extracted archive, both metadata
 signatures, the complete trusted-key fingerprint, and the selected artifact's
 size and SHA-256. `install.sh` refuses unsigned downloads by default; only a
 trusted locally built package may use the explicit

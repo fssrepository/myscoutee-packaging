@@ -58,8 +58,6 @@ class ReleaseBundle(unittest.TestCase):
                 marker.parent.mkdir(parents=True)
                 marker.write_text('1.0.0\n')
                 deb = output / f'{project}_1.0.0_amd64.deb'
-                subprocess.run(['dpkg-deb', '--root-owner-group', '--build', package, deb],
-                               check=True, stdout=subprocess.DEVNULL)
                 client = work / 'client'
                 client.mkdir()
                 for name in ('README.md', 'install.env.example', 'install.sh', 'purge.sh',
@@ -80,10 +78,25 @@ class ReleaseBundle(unittest.TestCase):
                 subprocess.run(['openssl', 'genpkey', '-algorithm', 'Ed25519', '-out', key], check=True)
                 key.chmod(0o600)
                 args = (deb, archive, key, 'v1.0.0', '1.0.0', '1.0.0', 'example/' + project, 'stable', source)
+                embedded = package / 'usr/share' / project / archive.name
+                embedded.parent.mkdir(parents=True)
+                build = ['dpkg-deb', '--root-owner-group', '--build', package, deb]
+                for content in (None, b'different client tools'):
+                    if content is not None:
+                        embedded.write_bytes(content)
+                    subprocess.run(build, check=True, stdout=subprocess.DEVNULL)
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        bundle.prepare_release(*args)
+                    self.assertFalse((output / 'RELEASE.json').exists())
+                shutil.copyfile(archive, embedded)
+                subprocess.run(build, check=True, stdout=subprocess.DEVNULL)
                 record = bundle.prepare_release(*args)
                 self.assertTrue(record['artifactSignaturesVerified'])
                 self.assertTrue(record['updateManifestSignatureVerified'])
-                self.assertIn('myscoutee-update.json', record['upload'])
+                self.assertCountEqual(record['upload'], [
+                    deb.name, deb.name + '.sha256', f'{project}-release_1.0.0.json',
+                    'myscoutee-update.json', 'release-public.pem'])
+                self.assertTrue((output / (archive.name + '.sha256')).is_file())
                 self.assertTrue(all((output / name).is_file() for name in record['upload']))
                 self.assertFalse(any('private' in name for name in record['upload']))
                 envelope = json.loads((output / 'myscoutee-update.json').read_text())

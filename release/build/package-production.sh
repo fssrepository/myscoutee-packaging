@@ -176,7 +176,8 @@ stage_mongo_configuration() {
 }
 
 python3 "${SCRIPT_DIR}/../audit/check-seed-parity.py" --project-root "${REPO_ROOT}"
-node "${REPO_ROOT}/frontend/scripts/audit-i18n-mongo-seed.js"
+frontend="$(release_frontend_directory "$REPO_ROOT")"
+node "$frontend/scripts/audit-i18n-mongo-seed.js"
 stage_mongo_configuration
 python3 "${SCRIPT_DIR}/../audit/check-seed-parity.py" --project-root "${REPO_ROOT}" \
   --packaged-root "${STAGING_DIR}${RELEASE_PROJECT_ROOT}"

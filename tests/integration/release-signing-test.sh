@@ -54,6 +54,8 @@ Description: Minimal release-signing fixture
 EOF
   printf '%s\n' "${package_version}" \
     > "${package_root}/opt/${PROJECT_NAME}/packaging/VERSION"
+  mkdir -p "${package_root}/usr/share/${PROJECT_NAME}"
+  cp "${client_tools_path}" "${package_root}/usr/share/${PROJECT_NAME}/"
   dpkg-deb --root-owner-group --build \
     "${package_root}" \
     "${output_path}" >/dev/null
@@ -106,8 +108,8 @@ private_key="${TEST_ROOT}/release-private-key.pem"
 wrong_private_key="${TEST_ROOT}/wrong-private-key.pem"
 rsa_private_key="${TEST_ROOT}/rsa-private-key.pem"
 
-make_deb "${deb_path}" "${PROJECT_NAME}" "${VERSION}" "${ARCHITECTURE}"
 make_client_tools "${client_tools_path}" "${VERSION}"
+make_deb "${deb_path}" "${PROJECT_NAME}" "${VERSION}" "${ARCHITECTURE}"
 openssl genpkey -algorithm Ed25519 -out "${private_key}" 2>/dev/null
 openssl genpkey -algorithm Ed25519 -out "${wrong_private_key}" 2>/dev/null
 openssl genpkey \

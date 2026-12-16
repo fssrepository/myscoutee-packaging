@@ -98,7 +98,7 @@ done
   || fail "The channel must match [a-z][a-z0-9._-]{0,31}."
 
 for command_name in \
-  awk basename chmod dirname dpkg dpkg-deb grep head jq mktemp mv \
+  awk basename chmod cmp dirname dpkg dpkg-deb grep head jq mktemp mv \
   openssl rm sha256sum stat tail tar; do
   command -v "${command_name}" >/dev/null 2>&1 \
     || fail "Required command is unavailable: ${command_name}"
@@ -216,6 +216,14 @@ client_tools_version="$(tar -xOzf "${CLIENT_TOOLS_PATH}" ./VERSION 2>/dev/null)"
   || fail "The client-tools VERSION marker could not be read."
 [[ "${client_tools_version}" == "${release_version}" ]] \
   || fail "The client-tools VERSION marker must match Debian Version ${release_version}."
+
+# Stable and lab installations distribute the tools inside the signed DEB.
+if [[ "${RELEASE_CHANNEL}" == stable || "${RELEASE_CHANNEL}" == lab ]]; then
+  dpkg-deb --fsys-tarfile "${DEB_PATH}" \
+    | tar -xOf - "./usr/share/${RELEASE_PROJECT_NAME}/${client_tools_filename}" \
+    | cmp -s - "${CLIENT_TOOLS_PATH}" \
+    || fail "The Debian package must contain the exact client-tools archive being signed."
+fi
 
 [[ "$(stat -c '%s' "${DEB_PATH}")" == "${deb_size}" \
   && "sha256:$(sha256sum "${DEB_PATH}" | awk '{print $1}')" == "${deb_sha256}" ]] \

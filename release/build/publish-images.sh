@@ -6,6 +6,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="${MYSCOUTEE_PACKAGING_PROJECT_ROOT:?Select a project with the packaging CLI.}"
 source "${SCRIPT_DIR}/../lib/release-config.sh"
 release_config_load "${REPO_ROOT}"
+release_image_compatibility "$REPO_ROOT"
 VERSION="${MYSCOUTEE_VERSION:?Set the exact release version}"
 OWNER="${GITHUB_REPOSITORY_OWNER:?Set the GitHub package owner}"
 OWNER="${OWNER,,}"
@@ -19,9 +20,19 @@ temporary="$(mktemp "${destination}/.published-images.XXXXXX")"
 trap 'rm -f -- "$temporary"' EXIT
 
 # Check the whole local set before publishing its first member.
-while IFS= read -r reference; do
-  docker image inspect "$reference" >/dev/null
-done < <(jq -r '.[].reference' <<< "$inventory")
+while IFS=$'\t' read -r service reference; do
+  labels="$(docker image inspect --format '{{json .Config.Labels}}' "$reference")"
+  case "$service" in
+    profilemanagement|nginx)
+      jq -e --arg service "$service" --arg version "$VERSION" --arg compatible "$MYSCOUTEE_COMPATIBLE_PACKAGE_VERSIONS" '
+        ."io.myscoutee.service" == $service and ."io.myscoutee.package-version" == $version and
+        (."io.myscoutee.compatible-package-versions" // "") == $compatible
+      ' <<< "$labels" >/dev/null || {
+        echo "Rebuild $reference with the selected service, version and package compatibility before publishing." >&2
+        exit 1
+      } ;;
+  esac
+done < <(jq -r '.[] | [.service,.reference] | @tsv' <<< "$inventory")
 while IFS=$'\t' read -r service reference; do
   target="$(release_config_value .build.publishRegistry)/${OWNER}/${reference}"
   image_id="$(docker image inspect --format '{{.Id}}' "$reference")"

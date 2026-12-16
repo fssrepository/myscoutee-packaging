@@ -10,7 +10,8 @@ python3 "$script_directory/stage-runtime.py" "$repository" "$repository/build/sc
 output="$1"
 [[ ! -e "$output" ]] || { echo 'Output must not already exist.' >&2; exit 1; }
 python3 "$script_directory/../audit/check-seed-parity.py" --project-root "$repository"
-node "$repository/frontend/scripts/audit-i18n-mongo-seed.js"
+frontend="$(release_frontend_directory "$repository")"
+node "$frontend/scripts/audit-i18n-mongo-seed.js"
 manifest="$repository/config/packaging/migrations/$(release_config_value .partialData.mediaManifest)"
 media="$repository/server/docker/conf/minio/media"
 python3 "$repository/build/scripts/migrate-seeded-media.py" check-inputs "$manifest" "$media"

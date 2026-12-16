@@ -84,7 +84,6 @@ def prepare_release(deb, client_tools, key, tag, minimum_version, maximum_versio
         signature.write_bytes(base64.b64decode(envelope['signature'], validate=True))
         run('openssl', 'pkeyutl', '-verify', '-pubin', '-inkey', public_key,
             '-rawin', '-in', message, '-sigfile', signature)
-    checksums = []
     for path in (args.deb.resolve(), args.client_tools.resolve()):
         with path.open('rb') as stream:
             hasher = hashlib.sha256()
@@ -94,11 +93,11 @@ def prepare_release(deb, client_tools, key, tag, minimum_version, maximum_versio
         name = path.name + '.sha256'
         (output / name).write_text(f'{checksum}  {path.name}\n')
         (output / name).chmod(0o644)
-        checksums.append(name)
+    # Keep both signatures and local checksums. The installer carries the tools.
     record = {'tag': tag, 'version': version, 'channel': channel, 'repository': repository,
               'artifactSha256': artifact['sha256'], 'trustedPublicKeySpkiSha256': fingerprint,
-              'upload': [artifact['filename'], client_tools.name, f'{project}-release_{version}.json',
-                         'myscoutee-update.json', 'release-public.pem', *checksums],
+              'upload': [artifact['filename'], f'{project}-release_{version}.json',
+                         'myscoutee-update.json', 'release-public.pem', deb.name + '.sha256'],
               'privateKeyPublished': False, 'artifactSignaturesVerified': True,
               'updateManifestSignatureVerified': True}
     (output / 'RELEASE.json').write_text(json.dumps(record, indent=2) + '\n')

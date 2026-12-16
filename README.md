@@ -20,6 +20,16 @@ From this repository, create the local dependency artifact with
 `npm pack --pack-destination build/repository`. `npm test` verifies the packed
 package independently for both product configurations. Publishing is separate.
 
+The release builder resolves the frontend from the application's
+`submodule.frontend.path` in `.gitmodules`. For an external checkout set
+`MYSCOUTEE_FRONTEND_DIR` to its absolute path. Standalone fixtures without
+submodules use `frontend/`.
+
+Production image builds use `MYSCOUTEE_COMPATIBLE_PACKAGE_VERSIONS` from the
+environment or the application's `config/ci/project.json`. Set it explicitly
+to an empty string for same-version-only builds. Before the first push, the
+publisher verifies the API and web image labels against the selected values.
+
 Product compatibility history stays in each project's
 `config/packaging/release/update-compatibility-policy.json`. The existing
 release-project policy remains a project input; the external verifier is shared.

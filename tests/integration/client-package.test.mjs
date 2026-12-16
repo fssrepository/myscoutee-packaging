@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, copyFileSync, cpSync, chmodSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, copyFileSync, cpSync, chmodSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -92,6 +92,28 @@ test('the packed dependency builds both products outside the workspace', () => {
         env: { ...process.env, MYSCOUTEE_VERSION: '1.0.0', BUILD_FRONTEND: 'false', BUILD_BACKEND: 'false', BUILD_IMAGES: 'false' },
       });
       assert.match(built, /production artifacts for version 1\.0\.0/);
+      // Reproduce a correct web image paired with a stale, unlabelled API.
+      // The publisher must reject the entire inventory before any tag or push.
+      copy('config/ci/project.json');
+      const docker = resolve(project, 'docker');
+      writeFileSync(docker, `#!/bin/bash
+set -eu
+[[ "$1 $2" == "image inspect" ]] || { touch "$FAIL_MARKER"; exit 1; }
+case "$*" in
+  *-nginx:*-prod) service=nginx; versions="$MYSCOUTEE_COMPATIBLE_PACKAGE_VERSIONS" ;;
+  *-api:*-prod) service=profilemanagement; versions="" ;;
+  *) echo '{}'; exit 0 ;;
+esac
+jq -n --arg svc "$service" --arg versions "$versions" '{"io.myscoutee.service":$svc,
+  "io.myscoutee.package-version":"1.5.1","io.myscoutee.compatible-package-versions":$versions}'
+`, { mode: 0o755 });
+      const marker = resolve(project, 'unexpected-publish');
+      const env = { ...process.env, PATH: project + ':' + process.env.PATH, FAIL_MARKER: marker,
+        MYSCOUTEE_VERSION: '1.5.1', GITHUB_REPOSITORY_OWNER: 'fixture' };
+      delete env.MYSCOUTEE_COMPATIBLE_PACKAGE_VERSIONS;
+      assert.throws(() => run('node', [cli, '--project-root', project, 'release', 'publish-images'],
+        { env, stdio: 'pipe' }), /Rebuild .*?-api:1\.5\.1-prod/);
+      assert.equal(existsSync(marker), false);
       run('node', [cli, '--project-root', project, 'client', 'install', '--help']);
       const help = run('node', [cli, '--project-root', project, 'client', 'install-temporary-image', '--help']);
       if (product === 'myscoutee-template') assert.ok(!help.includes('Services: nginx, profilemanagement, mongodb, redis, minio, registry'));
@@ -110,7 +132,9 @@ test('the packed dependency builds both products outside the workspace', () => {
       assert.match(run('node', [resolve(unpacked, 'verify-deployment/run.mjs'), '--list'], { cwd: temporary }), product === 'myscoutee-backend' ? /backend\/landing/ : /backend\/documents/);
       assert.ok(!members.some(name => name.endsWith('.env') || name.includes('credentials')));
       assert.ok(members.includes('./client-project.sh'));
-      assert.equal(members.includes('./install-temporary-image.sh'), product === 'myscoutee-backend');
+      const helpers = JSON.parse(readFileSync(resolve(config, 'client-tools/manifest.json')));
+      for (const helper of helpers) assert.ok(members.includes('./' + helper), helper);
+      assert.equal(members.includes('./install-temporary-image.sh'), helpers.includes('install-temporary-image.sh'));
       assert.equal(run('tar', ['-xOzf', archive, './install.sh']), readFileSync(resolve(installed, 'client-tools/install.sh'), 'utf8'));
     }
   } finally {

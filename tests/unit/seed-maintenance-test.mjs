@@ -82,9 +82,9 @@ test('profile synchronization initializes re-exports shared with lazy modules an
     const { createRequire } = await import('node:module');
     const { symlink } = await import('node:fs/promises');
     const require = createRequire(import.meta.url);
-    await write(root, 'frontend/package.json', { type: 'module', sideEffects: false });
-    await mkdir(path.join(root, 'frontend/node_modules'), { recursive: true });
-    await symlink(path.dirname(require.resolve('esbuild/package.json')), path.join(root, 'frontend/node_modules/esbuild'));
+    await write(root, 'custom-web/package.json', { type: 'module', sideEffects: false });
+    await mkdir(path.join(root, 'custom-web/node_modules'), { recursive: true });
+    await symlink(path.dirname(require.resolve('esbuild/package.json')), path.join(root, 'custom-web/node_modules/esbuild'));
     const sources = {
       'foundation.js': 'export const details = { level: 42 };',
       'core.js': "export * from './foundation.js'; export const lazy = () => import('./date.js');",
@@ -93,9 +93,9 @@ test('profile synchronization initializes re-exports shared with lazy modules an
       'index.js': "export * from './core.js'; export * from './forms.js';",
       'builder.ts': "import { details } from './index.js'; export class Builder { static users(count: number) { return Array.from({ length: count }, (_, i) => ({ name: `user${i}`, profileDetails: { level: details.level } })); } }",
     };
-    for (const [file, source] of Object.entries(sources)) await writeFile(path.join(root, 'frontend', file), source);
+    for (const [file, source] of Object.entries(sources)) await writeFile(path.join(root, 'custom-web', file), source);
     await write(root, 'config/packaging/seeds/data/profile-details.json', {
-      builder: 'frontend/builder.ts', exportName: 'Builder', method: 'users', count: 1,
+      builder: 'custom-web/builder.ts', exportName: 'Builder', method: 'users', count: 1,
       databases: ['demo', 'e2e'], seedRoot: 'seeds', collection: 'users.json',
     });
     const workspace = { name: 'workspace', accountUserId: 'user0', profileDetails: { keep: true } };

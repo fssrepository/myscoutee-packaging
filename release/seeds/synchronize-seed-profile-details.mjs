@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 const root = process.env.MYSCOUTEE_PACKAGING_PROJECT_ROOT || process.cwd();
 const config = JSON.parse(await readFile(path.join(root, 'config/packaging/seeds/data/profile-details.json'), 'utf8'));
-const frontendRequire = createRequire(path.join(root, 'frontend/package.json'));
+const frontendRequire = createRequire(path.resolve(root, config.builder));
 const { build } = frontendRequire('esbuild');
 const mode = process.argv[2];
 if (!['--check', '--write'].includes(mode)) throw Error('Use --check or --write');

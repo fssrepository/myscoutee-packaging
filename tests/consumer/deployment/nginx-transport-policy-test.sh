@@ -3,6 +3,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="${MYSCOUTEE_PACKAGING_PROJECT_ROOT:?Select the project with the packaging CLI.}"
+source "$SCRIPT_DIR/../../../release/lib/release-config.sh"
+FRONTEND_DIR="$(release_frontend_directory "$REPO_ROOT")"
 NGINX_ROOT="${REPO_ROOT}/server/docker"
 BASE_IMAGE="${NGINX_TEST_BASE_IMAGE:-$(jq -er .baseImage "${REPO_ROOT}/config/packaging/tests/nginx-transport.json")}"
 TEST_ROOT="$(mktemp -d)"
@@ -84,8 +86,8 @@ printf 'font-fixture\n' > "${TEST_ROOT}/html/media/material-icons-A1B2C3D4.woff"
 printf 'font-fixture\n' > "${TEST_ROOT}/html/media/custom-font.woff2"
 
 printf '<!doctype html><html><head>\n' > "${TEST_ROOT}/html/index.html"
-sed -n '/<script id="myscoutee-\(runtime-status\|landing-debug\|landing-debug-context\|consent-auto\)"/p' "${REPO_ROOT}/frontend/src/index.html" >> "${TEST_ROOT}/html/index.html"
-sed -n '/<!--# if expr="\$myscoutee_landing_debug = 1" -->/,/<!--# endif -->/p' "${REPO_ROOT}/frontend/src/index.html" >> "${TEST_ROOT}/html/index.html"
+sed -n '/<script id="myscoutee-\(runtime-status\|landing-debug\|landing-debug-context\|consent-auto\)"/p' "${FRONTEND_DIR}/src/index.html" >> "${TEST_ROOT}/html/index.html"
+sed -n '/<!--# if expr="\$myscoutee_landing_debug = 1" -->/,/<!--# endif -->/p' "${FRONTEND_DIR}/src/index.html" >> "${TEST_ROOT}/html/index.html"
 printf '</head><body>transport-policy</body></html>\n' >> "${TEST_ROOT}/html/index.html"
 printf 'console.log("service-worker");\n' > "${TEST_ROOT}/html/app-sw.js"
 printf '%s\n' '{"version":"1.0.0","buildId":"transport-policy"}' \

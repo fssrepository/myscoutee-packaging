@@ -67,7 +67,10 @@ def audit_images(installed):
                 nginx_shared_scripts = image_files(container, '/scripts/.')
             elif row['service'] == 'nginx':
                 assert nginx_error_page is not None, 'base image must precede the frontend image'
-                expected_frontend = {'50x.html': nginx_error_page, **files(ROOT / 'frontend/prod')}
+                frontend = Path(run('bash', '-c', 'source "$1"; release_frontend_directory "$2"',
+                                    '_', Path(__file__).resolve().parents[3] / 'release/lib/release-config.sh',
+                                    ROOT).decode().strip())
+                expected_frontend = {'50x.html': nginx_error_page, **files(frontend / 'prod')}
                 equal_files(expected_frontend, image_files(container, '/usr/share/nginx/html/.'), 'production frontend assets and unchanged base error page')
                 nginx = ROOT / 'config/nginx'
                 pairs = {'nginx.conf': '/etc/nginx/nginx.conf',
