@@ -46,7 +46,7 @@ rm -rf "${STAGING_DIR}" "${DEB_PARTIAL_PATH}"
 install -d "${STAGING_DIR}/DEBIAN"
 install -d "${STAGING_DIR}${RELEASE_PROJECT_ROOT}/server/docker/conf"
 install -d "${STAGING_DIR}${RELEASE_PROJECT_ROOT}/server/docker/scripts"
-install -d "${STAGING_DIR}${RELEASE_PROJECT_ROOT}/server/projects/profile/secrets"
+install -d "${STAGING_DIR}${RELEASE_PROJECT_ROOT}/server/secrets"
 install -d "${STAGING_DIR}${RELEASE_PROJECT_ROOT}/packaging"
 install -d "${STAGING_DIR}${RELEASE_PROJECT_ROOT}/packaging/update"
 install -d "${STAGING_DIR}${RELEASE_PROJECT_ROOT}/images"
@@ -62,8 +62,8 @@ sed 's/docker-compose.production-replicaset.yml/docker-compose.replicaset.yml/g'
 chmod 0644 "${STAGING_DIR}${RELEASE_PROJECT_ROOT}/server/docker-compose-prod.yml"
 install -m 0644 "${REPO_ROOT}/config/packaging/compose/docker-compose.production-replicaset.yml" "${STAGING_DIR}${RELEASE_PROJECT_ROOT}/server/docker-compose.replicaset.yml"
 install -m 0644 "${SERVER_DIR}/docker-compose-stun.yml" "${STAGING_DIR}${RELEASE_PROJECT_ROOT}/server/docker-compose-stun.yml"
-install -m 0644 "${SERVER_DIR}/projects/profile/secrets/README.md" "${STAGING_DIR}${RELEASE_PROJECT_ROOT}/server/projects/profile/secrets/README.md"
-install -m 0644 "${SERVER_DIR}/projects/profile/secrets/firebase-service-account.json.example" "${STAGING_DIR}${RELEASE_PROJECT_ROOT}/server/projects/profile/secrets/firebase-service-account.json.example"
+install -m 0644 "${SERVER_DIR}/secrets/README.md" "${STAGING_DIR}${RELEASE_PROJECT_ROOT}/server/secrets/README.md"
+install -m 0644 "${SERVER_DIR}/secrets/firebase-service-account.json.example" "${STAGING_DIR}${RELEASE_PROJECT_ROOT}/server/secrets/firebase-service-account.json.example"
 # Credentials are deployment input, never package content. The operator
 # provisions the real service-account file after installation through the
 # protected deployment configuration path.

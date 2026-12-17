@@ -11,6 +11,8 @@ source "${SCRIPT_DIR}/../lib/release-config.sh"
 release_config_load "${REPO_ROOT}"
 release_image_compatibility "$REPO_ROOT"
 SERVER_DIR="${MYSCOUTEE_SERVER_DIR:-${REPO_ROOT}/server}"
+SERVER_LANGUAGE="$(release_backend_language "$SERVER_DIR")"
+export SERVER_LANGUAGE
 FRONTEND_DIR="$(release_frontend_directory "$REPO_ROOT")"
 
 mapfile -t PRIVATE_BUILD_SERVICES < <(release_config_value '.build.privateBuildServices[]')
@@ -30,7 +32,7 @@ then only the rebuilt private services are recreated. MongoDB and Redis keep
 running.
 
 This targets only project-owned production services:
-  - profilemanagement
+  - server
   - nginx
   - minio
   - payment-simulator
@@ -42,7 +44,7 @@ It intentionally does not build or reload:
   - redis
 
 It builds and reloads the layered MinIO image and the isolated Explore payment
-simulator alongside profilemanagement and nginx. MongoDB and Redis are not touched.
+simulator alongside server and nginx. MongoDB and Redis are not touched.
 
 Usage:
   npm --prefix config/packaging run release -- rebuild-production-services [options]
@@ -63,7 +65,7 @@ Environment:
   MYSCOUTEE_VERSION          Defaults to server/.env MYSCOUTEE_VERSION, then 1.4.0.
   NGINX_BASE_IMAGE           Defaults to myscoutee-nginx:${MYSCOUTEE_VERSION}-base.
   NGINX_PRODUCTION_IMAGE     Defaults to myscoutee-nginx:${MYSCOUTEE_VERSION}-prod.
-  MYSCOUTEE_PRODUCTION_IMAGE Defaults to myscoutee-api:${MYSCOUTEE_VERSION}-prod.
+  MYSCOUTEE_PRODUCTION_IMAGE Defaults to myscoutee-server:${MYSCOUTEE_VERSION}-prod.
   MINIO_PRODUCTION_IMAGE     Defaults to myscoutee-minio:${MYSCOUTEE_VERSION}-prod.
   PAYMENT_SIMULATOR_IMAGE    Defaults to myscoutee-payment-simulator:${MYSCOUTEE_VERSION}-prod.
   MCP_IMAGE                 Defaults to myscoutee-mcp:${MYSCOUTEE_VERSION}-prod.
@@ -162,7 +164,7 @@ fi
 
 if [[ "${BUILD_BACKEND}" == "true" ]]; then
   echo "Building backend bootJar."
-  (cd "${SERVER_DIR}" && ./gradlew "$(release_config_value .build.backendTask)")
+  (cd "${SERVER_DIR}/app/${SERVER_LANGUAGE}" && ./gradlew "$(release_config_value .build.backendTask)")
 fi
 
 if [[ "${BUILD_IMAGES}" == "true" ]]; then

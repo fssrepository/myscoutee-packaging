@@ -7,7 +7,7 @@ release_project_load "${SCRIPT_DIR}" "$(stat -c %u "${BASH_SOURCE[0]}")" || {
   echo 'The package-owned release project policy is missing or unsafe.' >&2; exit 1;
 }
 source "${SCRIPT_DIR}/host-project-checks.sh"
-BACKEND_CONTAINER="$(jq -er '.images[] | select(.service=="profilemanagement") | .container' "$RELEASE_PROJECT_POLICY")"
+BACKEND_CONTAINER="$(jq -er '.images[] | select(.service=="server") | .container' "$RELEASE_PROJECT_POLICY")"
 
 default_server_dir() {
   if [[ "${SCRIPT_DIR}" == ${RELEASE_PROJECT_ROOT}/packaging/scripts && -f ${RELEASE_PROJECT_ROOT}/server/docker-compose-prod.yml ]]; then

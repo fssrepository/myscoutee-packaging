@@ -589,11 +589,11 @@ fi
 if [[ "${1:-}" == "exec" ]]; then
   exit 1
 fi
-if [[ "${1:-}" == "compose" && " $* " == *" stop profilemanagement "* ]]; then
+if [[ "${1:-}" == "compose" && " $* " == *" stop server "* ]]; then
   printf '%s\n' stop >> "${CONFIGURATION_RESTORE_TEST_LOG}"
   exit 0
 fi
-if [[ "${1:-}" == "compose" && " $* " == *" up -d --force-recreate profilemanagement "* ]]; then
+if [[ "${1:-}" == "compose" && " $* " == *" up -d --force-recreate server "* ]]; then
   printf '%s\n' start >> "${CONFIGURATION_RESTORE_TEST_LOG}"
   exit 0
 fi
@@ -643,12 +643,12 @@ if [[ "${1:-}" == "ps" ]]; then
   printf '%s\n' myscoutee mongodb
   exit 0
 fi
-if [[ "${1:-}" == "compose" && " $* " == *" stop profilemanagement "* ]]; then
+if [[ "${1:-}" == "compose" && " $* " == *" stop server "* ]]; then
   [[ ! -e "${MYSCOUTEE_REGISTRY_KEY_DIR}/deployment-private-key.pem" ]]
   printf '%s\n' stop >> "${REGISTRY_RESTORE_TEST_LOG}"
   exit 0
 fi
-if [[ "${1:-}" == "compose" && " $* " == *" up -d --force-recreate profilemanagement "* ]]; then
+if [[ "${1:-}" == "compose" && " $* " == *" up -d --force-recreate server "* ]]; then
   grep -q 'dep_0123456789abcdef0123456789abcdef' \
     "${MYSCOUTEE_REGISTRY_STATE_DIR}/deployment-state.json"
   printf '%s\n' start >> "${REGISTRY_RESTORE_TEST_LOG}"
@@ -714,16 +714,16 @@ grep -Fxq 'OPERATOR_BOOTSTRAP_EMAIL=' \
   "${REPO_ROOT}/config/packaging/templates/myscoutee.secrets.env" \
   || fail "package does not expose an empty local Operator bootstrap subject placeholder"
 grep -q 'OPERATOR_BOOTSTRAP_EMAIL' \
-  "${REPO_ROOT}/server/projects/profile/src/main/resources/application-prod.yaml" \
+  "${REPO_ROOT}/server/app/java/src/main/resources/application-prod.yaml" \
   || fail "production application does not bind the local Operator bootstrap subject"
 grep -q 'OPERATOR_BOOTSTRAP_EMAIL' \
-  "${REPO_ROOT}/server/projects/profile/src/main/resources/application-dev.yaml" \
+  "${REPO_ROOT}/server/app/java/src/main/resources/application-dev.yaml" \
   || fail "development application does not bind the local Operator bootstrap subject"
 grep -q 'OPERATOR_BOOTSTRAP_PASSWORD_SHA256' \
-  "${REPO_ROOT}/server/projects/profile/src/main/resources/application-prod.yaml" \
+  "${REPO_ROOT}/server/app/java/src/main/resources/application-prod.yaml" \
   || fail "production application does not bind the local Operator bootstrap digest"
 grep -q 'OPERATOR_BOOTSTRAP_PASSWORD_SHA256' \
-  "${REPO_ROOT}/server/projects/profile/src/main/resources/application-dev.yaml" \
+  "${REPO_ROOT}/server/app/java/src/main/resources/application-dev.yaml" \
   || fail "development application does not bind the local Operator bootstrap digest"
 if grep -Eq '^[[:space:]]*(ADMIN_USER|DEV_USER|MEMBER_USER):' \
     "${REPO_ROOT}/config/packaging/compose/docker-compose.production.yml"; then
@@ -758,7 +758,7 @@ grep -Fq 'REGISTRY_DEMO_CLIENT_VOLUME_NAME' \
   "${TEST_ROOT}/postrm" \
   || fail "package purge leaves the demo registry client-state volume behind"
 for managed_repository in \
-  myscoutee-api \
+  myscoutee-server \
   myscoutee-nginx \
   myscoutee-minio \
   myscoutee-registry; do
@@ -824,7 +824,7 @@ for compose_file in \
 done
 
 DEMO_DEV_COMPOSE="${REPO_ROOT}/server/docker-compose-dev.yml"
-DEMO_DEV_PROFILE_SCRIPT="${REPO_ROOT}/server/docker/scripts/start_profilemanagement_dev.sh"
+DEMO_DEV_PROFILE_SCRIPT="${REPO_ROOT}/server/docker/scripts/start_server_dev.sh"
 CANONICAL_DEV_COMPOSE="${REPO_ROOT}/server/docker-compose.yml"
 DEMO_USERS="${REPO_ROOT}/server/docker/conf/mongodb/demo_db/users.json"
 E2E_USERS="${REPO_ROOT}/server/docker/conf/mongodb/e2e_db/users.json"
@@ -841,15 +841,15 @@ grep -Fq 'myscoutee-registry-dev-demo-data-v1' "${DEMO_DEV_COMPOSE}" \
   || fail "normal dev Compose does not use its explicit demo SQLite/signing-key volume"
 grep -Fq 'GRADLE_USER_HOME: /workspace/.gradle-docker' "${DEMO_DEV_COMPOSE}" \
   || fail "normal dev Compose shares Gradle cache locks with host-side daemons"
-grep -Fq 'start_profilemanagement_dev.sh' "${DEMO_DEV_COMPOSE}" \
+grep -Fq 'start_server_dev.sh' "${DEMO_DEV_COMPOSE}" \
   || fail "normal dev Compose does not serialize API startup before the continuous compiler"
 bash -n "${DEMO_DEV_PROFILE_SCRIPT}" \
   || fail "normal dev profile startup script has invalid shell syntax"
-grep -Fq 'Profilemanagement is ready; starting the continuous compiler' "${DEMO_DEV_PROFILE_SCRIPT}" \
+grep -Fq 'Server is ready; starting the continuous compiler' "${DEMO_DEV_PROFILE_SCRIPT}" \
   || fail "normal dev profile startup script starts both Gradle builds concurrently"
 grep -Fq 'exec bash /scripts/frontend_auto_watch.sh' "${DEMO_DEV_COMPOSE}" \
   || fail "normal dev frontend sync hides watcher failures in a shell restart loop"
-if grep -Fq 'WAIT_FOR_HOSTS: "profilemanagement:8080"' "${DEMO_DEV_COMPOSE}"; then
+if grep -Fq 'WAIT_FOR_HOSTS: "server:8080"' "${DEMO_DEV_COMPOSE}"; then
   fail "normal dev frontend sync is still coupled to API readiness"
 fi
 grep -Fq "bash -c '>/dev/tcp/127.0.0.1/8080'" "${DEMO_DEV_COMPOSE}" \
@@ -890,12 +890,12 @@ if docker compose version >/dev/null 2>&1; then
   registry_production_image="myscoutee-registry:9.8.7-prod"
   registry_development_image="myscoutee-registry:9.8.7-dev"
   COMPOSE_STAGE="${TEST_ROOT}/compose-stage"
-  mkdir -p "${COMPOSE_STAGE}/projects/profile/secrets"
+  mkdir -p "${COMPOSE_STAGE}/secrets"
   cp "${REPO_ROOT}/config/packaging/compose/docker-compose.production.yml" \
     "${COMPOSE_STAGE}/docker-compose-prod.yml"
   cp "${REPO_ROOT}/server/.env.secrets.example" "${COMPOSE_STAGE}/.env.secrets"
-  cp "${REPO_ROOT}/server/projects/profile/secrets/firebase-service-account.json.example" \
-    "${COMPOSE_STAGE}/projects/profile/secrets/firebase-service-account.json"
+  cp "${REPO_ROOT}/server/secrets/firebase-service-account.json.example" \
+    "${COMPOSE_STAGE}/secrets/firebase-service-account.json"
   cp "${REPO_ROOT}/config/packaging/compose/docker-compose.production-replicaset.yml" "${COMPOSE_STAGE}/"
   cp "${REPO_ROOT}/server/docker-compose-stun.yml" "${COMPOSE_STAGE}/"
   PACKAGED_PROD_JSON="$(
@@ -907,13 +907,13 @@ if docker compose version >/dev/null 2>&1; then
     || fail "packaged production Compose configuration does not render"
 
   SOURCE_COMPOSE_STAGE="${TEST_ROOT}/source-compose-stage"
-  mkdir -p "${SOURCE_COMPOSE_STAGE}/projects/profile/secrets"
+  mkdir -p "${SOURCE_COMPOSE_STAGE}/secrets"
   cp "${REPO_ROOT}/server/docker-compose-prod.yml" \
     "${SOURCE_COMPOSE_STAGE}/docker-compose-prod.yml"
   cp "${REPO_ROOT}/server/.env.secrets.example" \
     "${SOURCE_COMPOSE_STAGE}/.env.secrets"
-  cp "${REPO_ROOT}/server/projects/profile/secrets/firebase-service-account.json.example" \
-    "${SOURCE_COMPOSE_STAGE}/projects/profile/secrets/firebase-service-account.json"
+  cp "${REPO_ROOT}/server/secrets/firebase-service-account.json.example" \
+    "${SOURCE_COMPOSE_STAGE}/secrets/firebase-service-account.json"
   cmp -s \
     "${REPO_ROOT}/server/docker-compose-prod.yml" \
     "${SOURCE_COMPOSE_STAGE}/docker-compose-prod.yml" \
@@ -943,12 +943,12 @@ if docker compose version >/dev/null 2>&1; then
       and ((.services.registry.ports // []) | length == 0)
       and .services.registry.read_only == true
       and (.services.registry.cap_drop | index("ALL") != null)
-      and .services.profilemanagement.environment.REGISTRY_DEMO_BASE_URL
+      and .services.server.environment.REGISTRY_DEMO_BASE_URL
         == "http://registry:8080"
-      and .services.profilemanagement.environment.REGISTRY_DEMO_SCOPE
+      and .services.server.environment.REGISTRY_DEMO_SCOPE
         == "demo:myscoutee"
-      and .services.profilemanagement.environment.REGISTRY_BASE_URL == ""
-      and .services.profilemanagement.environment.REGISTRY_SCOPE == ""
+      and .services.server.environment.REGISTRY_BASE_URL == ""
+      and .services.server.environment.REGISTRY_SCOPE == ""
       and .volumes["registry-demo-data"].name
         == "myscoutee-registry-demo-data-v1"
       and .volumes["registry-demo-client-data"].name
@@ -970,25 +970,25 @@ if docker compose version >/dev/null 2>&1; then
     and .services.registry.environment.REGISTRY_DATABASE_PATH == "/data/registry-demo.db"
     and .services.registry.environment.REGISTRY_SIGNING_KEY_PATH == "/data/registry-demo-signing-key.pem"
     and .volumes["registry-dev-demo-data"].name == "myscoutee-registry-dev-demo-data-v1"
-    and .services.profilemanagement.environment.MONGODB_DATABASE == "demo_db"
-    and .services.profilemanagement.environment.MEMBER_USER == "member1@myscoutee.local"
-    and .services.profilemanagement.environment.OPERATOR_USER == "operator1@myscoutee.local"
-    and .services.profilemanagement.environment.REGISTRY_DEMO_PRIVATE_KEY_PATH
+    and .services.server.environment.MONGODB_DATABASE == "demo_db"
+    and .services.server.environment.MEMBER_USER == "member1@myscoutee.local"
+    and .services.server.environment.OPERATOR_USER == "operator1@myscoutee.local"
+    and .services.server.environment.REGISTRY_DEMO_PRIVATE_KEY_PATH
       == "/workspace/data/registry-demo-keys/deployment-private-key.pem"
-    and .services.profilemanagement.environment.REGISTRY_DEMO_STATE_DIR
+    and .services.server.environment.REGISTRY_DEMO_STATE_DIR
       == "/workspace/data/registry-demo-state"
-    and .services.profilemanagement.environment.REGISTRY_DEMO_BASE_URL
+    and .services.server.environment.REGISTRY_DEMO_BASE_URL
       == "http://registry:8080"
-    and .services.profilemanagement.environment.REGISTRY_DEMO_SCOPE
+    and .services.server.environment.REGISTRY_DEMO_SCOPE
       == "demo:myscoutee"
-    and (.services.profilemanagement.environment | has("REGISTRY_ENABLED") | not)
-    and (.services.profilemanagement.environment | has("REGISTRY_OUTBOUND_ALLOWED") | not)
-    and (.services.profilemanagement.environment
+    and (.services.server.environment | has("REGISTRY_ENABLED") | not)
+    and (.services.server.environment | has("REGISTRY_OUTBOUND_ALLOWED") | not)
+    and (.services.server.environment
       | has("REGISTRY_OPERATOR_REGISTRATION_CONFIRMED")
       | not)
-    and (.services.profilemanagement.environment | has("REGISTRY_PRIVATE_KEY_PATH") | not)
-    and (.services.profilemanagement.environment | has("REGISTRY_STATE_DIR") | not)
-    and (.services.profilemanagement.environment | has("REGISTRY_DEMO_MODE") | not)
+    and (.services.server.environment | has("REGISTRY_PRIVATE_KEY_PATH") | not)
+    and (.services.server.environment | has("REGISTRY_STATE_DIR") | not)
+    and (.services.server.environment | has("REGISTRY_DEMO_MODE") | not)
   ' <<<"${DEV_COMPOSE_JSON}" >/dev/null \
     || fail "canonical dev Compose mixes demo registry state with real registry configuration"
 fi

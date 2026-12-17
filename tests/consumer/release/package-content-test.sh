@@ -179,9 +179,9 @@ assert_no_development_scripts_mount() {
 SERVER_DOCKERIGNORE="${REPO_ROOT}/server/.dockerignore"
 NGINX_DOCKERIGNORE="${REPO_ROOT}/server/docker/.dockerignore"
 PRODUCTION_COMPOSE="${REPO_ROOT}/server/docker-compose-prod.yml"
-PRODUCTION_API_DOCKERFILE="${REPO_ROOT}/server/docker/images/profilemanagement/prod/Dockerfile"
+PRODUCTION_API_DOCKERFILE="${REPO_ROOT}/server/docker/images/server/java/prod/Dockerfile"
 for pattern in \
-  '.env' '.env.*' 'projects/profile/secrets/' \
+  '.env' '.env.*' 'secrets/' \
   'docker/scripts/admin-job-fixtures/' 'docker/.qa-mobile-runtime/' \
   'docker/conf/nginx/keys/' 'data/' \
   '**/*.pem' '**/*.key' '**/*.p8' \
@@ -190,11 +190,11 @@ for pattern in \
   assert_dockerignore_line "${SERVER_DOCKERIGNORE}" "${pattern}"
 done
 
-grep -Eq '^[[:space:]]+context: projects/profile/build/libs$' "${PRODUCTION_COMPOSE}" \
+grep -Eq '^[[:space:]]+context: app/\$\{SERVER_LANGUAGE:-java\}/build/libs$' "${PRODUCTION_COMPOSE}" \
   || fail "production API build context is not restricted to the compiled JAR directory"
-grep -Eq '^[[:space:]]+dockerfile: \.\./\.\./\.\./\.\./docker/images/profilemanagement/prod/Dockerfile$' "${PRODUCTION_COMPOSE}" \
+grep -Eq '^[[:space:]]+dockerfile: \.\./\.\./\.\./\.\./docker/images/server/\$\{SERVER_LANGUAGE:-java\}/prod/Dockerfile$' "${PRODUCTION_COMPOSE}" \
   || fail "production API Dockerfile is not resolved from the restricted JAR context"
-grep -Fqx 'COPY --chown=myscoutee:myscoutee profile-${MYSCOUTEE_VERSION}.jar /app/spring-boot-application.jar' "${PRODUCTION_API_DOCKERFILE}" \
+grep -Fqx 'COPY --chown=myscoutee:myscoutee myscoutee-server-${MYSCOUTEE_VERSION}.jar /app/spring-boot-application.jar' "${PRODUCTION_API_DOCKERFILE}" \
   || fail "production API image does not select the exact release JAR from the restricted build context"
 
 for pattern in \
@@ -228,11 +228,11 @@ DEB_PATH="$(
 
 CONTENTS="${TEST_ROOT}/contents.txt"
 dpkg-deb --fsys-tarfile "${DEB_PATH}" | tar -tf - > "${CONTENTS}"
-if grep -Fxq './opt/myscoutee/server/projects/profile/secrets/firebase-service-account.json' \
+if grep -Fxq './opt/myscoutee/server/secrets/firebase-service-account.json' \
   "${CONTENTS}"; then
   fail "real Firebase service-account JSON was embedded in the package"
 fi
-if grep -Eq '/(admin-job-fixtures|manual-qa-checkpoints|\.qa-mobile-runtime)(/|$)|/(start_profilemanagement_dev|frontend_auto_watch)\.sh$' "${CONTENTS}"; then
+if grep -Eq '/(admin-job-fixtures|manual-qa-checkpoints|\.qa-mobile-runtime)(/|$)|/(start_server_dev|frontend_auto_watch)\.sh$' "${CONTENTS}"; then
   fail "development/QA helpers were embedded in the production package"
 fi
 if grep -Eq '^\./opt/myscoutee/packaging/release(/|$)' "${CONTENTS}"; then
@@ -259,7 +259,7 @@ if grep -Eiq \
   fail "an external provider credential container was embedded in the package"
 fi
 grep -Fxq \
-  './opt/myscoutee/server/projects/profile/secrets/firebase-service-account.json.example' \
+  './opt/myscoutee/server/secrets/firebase-service-account.json.example' \
   "${CONTENTS}" \
   || fail "Firebase provisioning example is missing"
 grep -Fxq './opt/myscoutee/packaging/scripts/myscoutee-safe-copy.py' \
@@ -628,7 +628,7 @@ for collection in \
     || fail "production seed allow-list omits ${collection}"
 done
 
-REAL_FIREBASE="${REPO_ROOT}/server/projects/profile/secrets/firebase-service-account.json"
+REAL_FIREBASE="${REPO_ROOT}/server/secrets/firebase-service-account.json"
 if [[ -f "${REAL_FIREBASE}" ]]; then
   private_key_id="$(jq -r '.private_key_id // ""' "${REAL_FIREBASE}")"
   client_email="$(jq -r '.client_email // ""' "${REAL_FIREBASE}")"
@@ -682,19 +682,19 @@ fi
 AUDIT_FIXTURE="${TEST_ROOT}/credential-audit"
 mkdir -p \
   "${AUDIT_FIXTURE}/opt/myscoutee/packaging/templates" \
-  "${AUDIT_FIXTURE}/opt/myscoutee/server/projects/profile/secrets"
+  "${AUDIT_FIXTURE}/opt/myscoutee/server/secrets"
 cp \
   "${REPO_ROOT}/config/packaging/templates/myscoutee.secrets.env" \
   "${AUDIT_FIXTURE}/opt/myscoutee/packaging/templates/myscoutee.secrets.env"
 bash "${CREDENTIAL_AUDIT}" "${AUDIT_FIXTURE}"
 
 printf '%s\n' '{"type":"service_account","private_key":"test-only"}' \
-  > "${AUDIT_FIXTURE}/opt/myscoutee/server/projects/profile/secrets/firebase-service-account.json"
+  > "${AUDIT_FIXTURE}/opt/myscoutee/server/secrets/firebase-service-account.json"
 if bash "${CREDENTIAL_AUDIT}" "${AUDIT_FIXTURE}" >/dev/null 2>&1; then
   fail "credential audit accepted an external Firebase service-account file"
 fi
 rm -f \
-  "${AUDIT_FIXTURE}/opt/myscoutee/server/projects/profile/secrets/firebase-service-account.json"
+  "${AUDIT_FIXTURE}/opt/myscoutee/server/secrets/firebase-service-account.json"
 
 sed -i \
   's/^PAYMENT_STRIPE_API_KEY=.*/PAYMENT_STRIPE_API_KEY=test-only-token/' \
@@ -866,12 +866,12 @@ printf '%s\n' \
   '-----BEGIN PRIVATE KEY-----' \
   'dGVzdC1vbmx5LW5vdC1hLXJlYWwta2V5' \
   '-----END PRIVATE KEY-----' \
-  > "${AUDIT_FIXTURE}/opt/myscoutee/server/projects/profile/secrets/provider-key.pem"
+  > "${AUDIT_FIXTURE}/opt/myscoutee/server/secrets/provider-key.pem"
 if bash "${CREDENTIAL_AUDIT}" "${AUDIT_FIXTURE}" >/dev/null 2>&1; then
   fail "credential audit accepted embedded private-key material"
 fi
 rm -f \
-  "${AUDIT_FIXTURE}/opt/myscoutee/server/projects/profile/secrets/provider-key.pem"
+  "${AUDIT_FIXTURE}/opt/myscoutee/server/secrets/provider-key.pem"
 
 printf '%s\n' 'https://facebook.com/private-demo-owner' \
   > "${AUDIT_FIXTURE}/opt/myscoutee/packaging/templates/personal-social.txt"

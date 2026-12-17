@@ -7,7 +7,7 @@ release_project_load "${SCRIPT_DIR}" "$(stat -c %u "${BASH_SOURCE[0]}")" || {
   echo 'The package-owned release project policy is missing or unsafe.' >&2; exit 1;
 }
 source "${SCRIPT_DIR}/host-project-checks.sh"
-BACKEND_CONTAINER="$(jq -er '.images[] | select(.service=="profilemanagement") | .container' "$RELEASE_PROJECT_POLICY")"
+BACKEND_CONTAINER="$(jq -er '.images[] | select(.service=="server") | .container' "$RELEASE_PROJECT_POLICY")"
 
 SERVICE_NAME="${MYSCOUTEE_SERVICE_NAME:-${RELEASE_PROJECT_NAME}.service}"
 COMPOSE_PROJECT="${MYSCOUTEE_COMPOSE_PROJECT:-server}"

@@ -23,7 +23,7 @@ trap 'rm -f -- "$temporary"' EXIT
 while IFS=$'\t' read -r service reference; do
   labels="$(docker image inspect --format '{{json .Config.Labels}}' "$reference")"
   case "$service" in
-    profilemanagement|nginx)
+    server|nginx)
       jq -e --arg service "$service" --arg version "$VERSION" --arg compatible "$MYSCOUTEE_COMPATIBLE_PACKAGE_VERSIONS" '
         ."io.myscoutee.service" == $service and ."io.myscoutee.package-version" == $version and
         (."io.myscoutee.compatible-package-versions" // "") == $compatible

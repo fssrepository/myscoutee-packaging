@@ -121,7 +121,7 @@ printf '%s\n' \
   '  "{{.Config.Image}}")' \
   '    case "${container}" in' \
   '      nginx) printf "%s\n" "myscoutee-nginx:${UPDATE_TEST_RELEASE_VERSION:-999.0.0}-prod" ;;' \
-  '      myscoutee) printf "%s\n" "myscoutee-api:${UPDATE_TEST_RELEASE_VERSION:-999.0.0}-prod" ;;' \
+  '      myscoutee) printf "%s\n" "myscoutee-server:${UPDATE_TEST_RELEASE_VERSION:-999.0.0}-prod" ;;' \
   '      minio) printf "%s\n" "myscoutee-minio:${UPDATE_TEST_RELEASE_VERSION:-999.0.0}-prod" ;;' \
   '      registry-demo) printf "%s\n" "myscoutee-registry:${UPDATE_TEST_RELEASE_VERSION:-999.0.0}-prod" ;;' \
   '      payment-simulator) printf "%s\n" "myscoutee-payment-simulator:${UPDATE_TEST_RELEASE_VERSION:-999.0.0}-prod" ;;' \
@@ -231,7 +231,7 @@ write_image_fixture \
 write_image_fixture \
   "nginx" "${NGIN_ID}" "nginx" "101:101"
 write_image_fixture \
-  "api" "${API_ID}" "profilemanagement" "10001:10001"
+  "api" "${API_ID}" "server" "10001:10001"
 jq --arg runtimeId "${API_RUNTIME_ID}" \
   '.[0].Id = $runtimeId' \
   "${IMAGE_INSPECT_DIR}/api-inspect.json" \
@@ -245,7 +245,7 @@ write_image_fixture \
 write_image_fixture \
   "mcp" "${MCP_ID}" "mcp" "65532:65532"
 write_image_fixture \
-  "bad-api" "${BAD_API_ID}" "tampered-profilemanagement" "10001:10001"
+  "bad-api" "${BAD_API_ID}" "tampered-server" "10001:10001"
 
 export UPDATE_TEST_VERSION_FILE="${VERSION_FILE}"
 export UPDATE_TEST_APT_CALLS_FILE="${APT_CALLS_FILE}"
@@ -343,9 +343,9 @@ jq -n \
         contentFingerprint: $nginxFingerprint
       },
       {
-        service: "profilemanagement",
+        service: "server",
         container: "myscoutee",
-        reference: ("myscoutee-api:" + $version + "-prod"),
+        reference: ("myscoutee-server:" + $version + "-prod"),
         imageId: $apiId,
         contentFingerprint: $apiFingerprint
       },

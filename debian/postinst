@@ -141,7 +141,7 @@ install_numeric_owned_directory \
   0750 0 "${MYSCOUTEE_API_GID}" ${PACKAGE_ETC}/configuration
 install -d -m 0755 ${PACKAGE_ROOT}/server
 install -d -m 0755 ${PACKAGE_ROOT}/server/docker/conf/nginx/keys
-install -d -m 0755 ${PACKAGE_ROOT}/server/projects/profile/secrets
+install -d -m 0755 ${PACKAGE_ROOT}/server/secrets
 install -d -m 0755 ${PACKAGE_STATE}/data
 install -d -m 0700 ${PACKAGE_STATE}/update
 install -d -m 0700 ${PACKAGE_STATE}/update/inbox

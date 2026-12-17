@@ -124,7 +124,7 @@ class TemporaryFrontendTest(unittest.TestCase):
   self.run_helper('rollback');self.assertEqual(json.loads(self.mock.read_text())['current'],OLD)
  def test_each_runtime_service_is_scoped_and_preserves_overlays(self):
   generic=HELPER.with_name('install-temporary-image.sh')
-  cases=[('profilemanagement','MYSCOUTEE_PRODUCTION_IMAGE','profilemanagement'),('mongodb','MONGO_IMAGE','mongodb'),('redis','REDIS_IMAGE','redis'),('minio','MINIO_PRODUCTION_IMAGE','minio'),('registry','REGISTRY_DEMO_IMAGE','registry-demo'),('payment-simulator','PAYMENT_SIMULATOR_IMAGE','payment-simulator')]
+  cases=[('server','MYSCOUTEE_PRODUCTION_IMAGE','server'),('mongodb','MONGO_IMAGE','mongodb'),('redis','REDIS_IMAGE','redis'),('minio','MINIO_PRODUCTION_IMAGE','minio'),('registry','REGISTRY_DEMO_IMAGE','registry-demo'),('payment-simulator','PAYMENT_SIMULATOR_IMAGE','payment-simulator')]
   overlay=self.server/'docker-compose.replicaset.yml';overlay.write_text('existing overlay')
   for service,var,label in cases:
    with self.subTest(service=service):
@@ -134,13 +134,26 @@ class TemporaryFrontendTest(unittest.TestCase):
     self.assertEqual(r.returncode,0,r.stderr)
     op=next(json.loads(l) for l in reversed(self.log.read_text().splitlines()) if '"up"' in l)
     self.assertEqual(op[-1],service);self.assertIn(str(overlay),op);self.assertIn('--no-deps',op);self.assertIn('--no-build',op)
+ def test_server_uses_installed_compose_name_for_update_and_rollback(self):
+  generic=HELPER.with_name('install-temporary-image.sh')
+  env={**self.env,'MOCK_COMPOSE_SERVICE':'profilemanagement','MOCK_SERVICE':'server','MOCK_IMAGE_VAR':'MYSCOUTEE_PRODUCTION_IMAGE','MYSCOUTEE_TEMP_IMAGE_STATE_DIR':str(self.root/'api')}
+  for args in [['install','server',REF],['rollback','server']]:
+   result=subprocess.run(['bash',str(generic),*args],env=env,capture_output=True,text=True)
+   self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+   op=next(json.loads(l) for l in reversed(self.log.read_text().splitlines()) if '"up"' in l)
+   self.assertEqual(op[-1],'profilemanagement')
+  self.assertEqual(json.loads(self.mock.read_text())['current'],OLD)
+  for overrides in [{'MOCK_COMPOSE_SERVICE':'other'},{'MOCK_SERVICE':'profilemanagement'}]:
+   result=subprocess.run(['bash',str(generic),'install','server',REF],env={**env,**overrides},capture_output=True,text=True)
+   self.assertNotEqual(result.returncode,0)
+   self.assertEqual(json.loads(self.mock.read_text())['current'],OLD)
  def test_explicit_stopped_api_requires_clean_exit_and_opt_in(self):
   generic=HELPER.with_name('install-temporary-image.sh')
-  env={**self.env,'MOCK_COMPOSE_SERVICE':'profilemanagement','MOCK_SERVICE':'profilemanagement','MOCK_IMAGE_VAR':'MYSCOUTEE_PRODUCTION_IMAGE','MYSCOUTEE_TEMP_IMAGE_STATE_DIR':str(self.root/'api-state')}
+  env={**self.env,'MOCK_COMPOSE_SERVICE':'server','MOCK_SERVICE':'server','MOCK_IMAGE_VAR':'MYSCOUTEE_PRODUCTION_IMAGE','MYSCOUTEE_TEMP_IMAGE_STATE_DIR':str(self.root/'api-state')}
   for overrides,allowed,opt_in in [({},False,False),({'exitCode':1},False,True),({'oomKilled':True},False,True),({'status':'running'},False,True),({},True,True)]:
    with self.subTest(overrides=overrides,opt_in=opt_in):
     self.mock.write_text(json.dumps({'current':OLD,'status':'exited','health':'unhealthy','exitCode':143,'oomKilled':False,**overrides}))
-    r=subprocess.run(['bash',str(generic),'install-local','profilemanagement',NEW],env={**env,'MYSCOUTEE_TEMP_IMAGE_STOPPED_API':str(opt_in).lower()},capture_output=True,text=True)
+    r=subprocess.run(['bash',str(generic),'install-local','server',NEW],env={**env,'MYSCOUTEE_TEMP_IMAGE_STOPPED_API':str(opt_in).lower()},capture_output=True,text=True)
     self.assertEqual(r.returncode==0,allowed,r.stdout+r.stderr)
   self.assertEqual(json.loads(self.mock.read_text())['current'],NEW)
  def test_stopped_opt_in_does_not_allow_other_services(self):

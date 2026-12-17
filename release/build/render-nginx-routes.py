@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run the route generator bundled in the pinned shared nginx image."""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -10,5 +11,21 @@ settings = json.loads((root / 'config/packaging/release/settings.json').read_tex
 image = os.environ.get('NGINX_BASE_IMAGE', settings.get('build', {}).get('nginxNativeImage', defaults['build']['nginxNativeImage']))
 source = subprocess.check_output(['docker', 'run', '--rm', '--network=none',
     '--entrypoint', 'cat', image, '/opt/myscoutee-nginx/tools/render-routes.py'], text=True)
-exec(compile(source, image + '/tools/render-routes.py', 'exec'),
-     {'PROJECT_ROOT': root, '__name__': '__main__'})
+# The pinned nginx image owns the route parser. Its default source path can
+# predate the current application checkout, so supply the Java root explicitly.
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--check', action='store_true')
+args = parser.parse_args()
+renderer = {'PROJECT_ROOT': root, '__name__': 'myscoutee_routes'}
+exec(compile(source, image + '/tools/render-routes.py', 'exec'), renderer)
+java = root / 'server/app/java/src/main/java'
+if not java.is_dir():
+    raise SystemExit(f'Missing Java sources at {java}. Initialize the application checkout before rendering routes.')
+renderer['JAVA'] = java
+rendered = renderer['inventory']()
+output = renderer['OUTPUT']
+if args.check:
+    if output.read_text() != rendered:
+        raise SystemExit('nginx URL inventory is stale. Regenerate the public routes before packaging.')
+else:
+    output.write_text(rendered)

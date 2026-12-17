@@ -1,11 +1,11 @@
 {
   "myscoutee-backend": {
-    "revision": "c0c9ceefdd192779534f42b2c564b5d30148ddfd",
+    "revision": "v1.5.2",
     "files": {
-      "postrm": "e9c8a921bb5ccc99dd53074ae9cf25f2bfc27043baa157c9c6f17bdaafadb01b",
+      "postrm": "54ddb6227e5aa94e89fbe8a9e8b2aeffdfeaf2e0b1d322b76b5bb7e8e282cbb1",
       "prerm": "8f4778280f239e9a129bc7451e763e2e23acab87e61683571d5e681d0dc6d15f",
       "preinst": "5ef094d485b72c5f18bf91ef8c82c5c8f17afffcf5c07aa421f1a0f8e7425523",
-      "postinst": "180fcdb9a02c59f7aae42ff63dd087b0159d693115aa1de5feab389fc3628fa3",
+      "postinst": "33f02d3ae92e24895c09ae5bb92ef36a49408de2922af7d5b9b49cdf8bd1bec5",
       "control": "95613ae99a094103c8838a2d4f471d873dc06189ffe7e4213d70acc4988599cd"
     },
     "release": {
@@ -32,9 +32,9 @@
           "sinceVersion": "0.0.0"
         },
         {
-          "service": "profilemanagement",
+          "service": "server",
           "container": "myscoutee",
-          "repository": "myscoutee-api",
+          "repository": "myscoutee-server",
           "tagSuffix": "prod",
           "environment": "MYSCOUTEE_PRODUCTION_IMAGE",
           "sinceVersion": "0.0.0"
@@ -100,12 +100,12 @@
     }
   },
   "myscoutee-template": {
-    "revision": "14cf9fa606d8546ff0b66eb93d38d6cdc65a3e96",
+    "revision": "v1.5.2",
     "files": {
-      "postrm": "845e6b3c07be09db467b0f6a6b7d83955c333aa259a6974f698a6affaaf35397",
+      "postrm": "921eff236d642420bc8906c3e0fa25a3c0440f2573f959be215a1ffb36d28665",
       "prerm": "8f4778280f239e9a129bc7451e763e2e23acab87e61683571d5e681d0dc6d15f",
       "preinst": "014803a626cb3ce7af7a1671f91446e97ac972a371a188be9283916aab166b5a",
-      "postinst": "180fcdb9a02c59f7aae42ff63dd087b0159d693115aa1de5feab389fc3628fa3",
+      "postinst": "33f02d3ae92e24895c09ae5bb92ef36a49408de2922af7d5b9b49cdf8bd1bec5",
       "control": "575ddd0b3a73c457461959952a743ba1a40c415161834762fbf49bad25491561"
     },
     "release": {
@@ -132,9 +132,9 @@
           "sinceVersion": "1.0.0"
         },
         {
-          "service": "profilemanagement",
+          "service": "server",
           "container": "myscoutee-template",
-          "repository": "myscoutee-template-api",
+          "repository": "myscoutee-template-server",
           "tagSuffix": "prod",
           "environment": "MYSCOUTEE_PRODUCTION_IMAGE",
           "sinceVersion": "1.0.0"

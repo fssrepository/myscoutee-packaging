@@ -57,7 +57,7 @@ process.stdout.write(process.env.QA_TEST_CONTAINER);
   // The explicit project inventory is the package builder input.
   const selected = JSON.parse(read('config/packaging/release/runtime-scripts.json'));
   assert.ok(Array.isArray(selected));
-  assert.doesNotMatch(selected.join('\n'), /manual-qa-checkpoints|admin-job-fixtures|start_profilemanagement_dev|frontend_auto_watch/);
+  assert.doesNotMatch(selected.join('\n'), /manual-qa-checkpoints|admin-job-fixtures|start_server_dev|frontend_auto_watch/);
   assert.ok(selected.includes('bootstrap_mongodb_seed.sh'));
   console.log('PASS: 7 dev runtime gate cases; production config, build-context and package helper isolation.');
 } finally {

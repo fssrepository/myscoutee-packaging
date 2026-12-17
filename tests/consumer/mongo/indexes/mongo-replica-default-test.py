@@ -25,7 +25,7 @@ def config_contracts():
     for file in files:
         config = json.loads(run('docker', 'compose', '--env-file', str(ROOT / 'server/.env'),
             '-f', str(ROOT / file), 'config', '--no-env-resolution', '--format', 'json').stdout)
-        mongo, app = (config['services'][name] for name in ('mongodb', 'profilemanagement'))
+        mongo, app = (config['services'][name] for name in ('mongodb', 'server'))
         assert '--replSet' in mongo['command'], file
         assert mongo['entrypoint'] == ['bash', '/docker-entrypoint-initdb.d/replica-entrypoint'], file
         assert mongo['healthcheck']['test'] == ['CMD', 'bash', '/docker-entrypoint-initdb.d/replica-health'], file

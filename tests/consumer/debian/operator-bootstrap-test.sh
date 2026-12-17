@@ -287,7 +287,7 @@ render_and_assert_bootstrap() {
   local stage="${TEST_ROOT}/${name}-compose"
   local rendered
 
-  mkdir -p "${stage}/projects/profile/secrets"
+  mkdir -p "${stage}/secrets"
   cp "${compose_source}" "${stage}/docker-compose-prod.yml"
   cp "${REPO_ROOT}/config/packaging/compose/docker-compose.production-replicaset.yml" "${stage}/"
   cp "${REPO_ROOT}/server/"docker-compose{.replicaset,-stun}.yml "${stage}/"
@@ -298,7 +298,7 @@ render_and_assert_bootstrap() {
     "s|^OPERATOR_USER=.*|OPERATOR_USER=${FIRST_EMAIL}|" \
     "${stage}/runtime.env"
   printf '{}\n' \
-    > "${stage}/projects/profile/secrets/firebase-service-account.json"
+    > "${stage}/secrets/firebase-service-account.json"
 
   rendered="$(
     docker compose \
@@ -312,10 +312,10 @@ render_and_assert_bootstrap() {
     --arg email "${FIRST_EMAIL}" \
     --arg digest "${STORED_HASH}" \
     '
-      .services.profilemanagement.environment.OPERATOR_USER == $email
-      and .services.profilemanagement.environment.OPERATOR_BOOTSTRAP_EMAIL
+      .services.server.environment.OPERATOR_USER == $email
+      and .services.server.environment.OPERATOR_BOOTSTRAP_EMAIL
         == $email
-      and .services.profilemanagement.environment.OPERATOR_BOOTSTRAP_PASSWORD_SHA256
+      and .services.server.environment.OPERATOR_BOOTSTRAP_PASSWORD_SHA256
         == $digest
     ' <<< "${rendered}" >/dev/null \
     || fail "${name} production Compose did not pass the exact bootstrap subject and digest"

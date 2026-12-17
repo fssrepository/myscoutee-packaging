@@ -159,7 +159,7 @@ ensure_firebase_service_account() {
   fi
 
   # The selected Compose model owns this path. Installed packages use /etc,
-  # while a source checkout may use projects/profile/secrets or an override.
+  # while a source checkout may use secrets or an override.
   service_account_path="$(run_compose config --no-env-resolution --format json \
     | jq -er '.secrets["firebase-service-account"].file | select(type=="string" and length>0)')"
   if [[ -d "${service_account_path}" ]]; then

@@ -25,7 +25,7 @@ SERVER_DIR="${MYSCOUTEE_SERVER_DIR:-${REPO_ROOT}/server}"
 DATABASE_NAME="${MONGO_DATABASE:-myscoutee_db}"
 WORK_DIR="$(mktemp -d)"
 COMPOSE_WRAPPER="${SCRIPT_DIR}/myscoutee-compose.sh"
-BACKEND_CONTAINER="$(jq -er '.images[] | select(.service=="profilemanagement") | .container' "$RELEASE_PROJECT_POLICY")"
+BACKEND_CONTAINER="$(jq -er '.images[] | select(.service=="server") | .container' "$RELEASE_PROJECT_POLICY")"
 BACKEND_RESTART_REQUIRED=false
 RESTORE_INCOMPLETE=false
 STAGED_CONFIGURATION_KEY=""
@@ -103,7 +103,7 @@ stop_restore_backend() {
 
   BACKEND_RESTART_REQUIRED=true
   MYSCOUTEE_SERVER_DIR="${SERVER_DIR}" \
-    "${COMPOSE_WRAPPER}" stop profilemanagement
+    "${COMPOSE_WRAPPER}" stop server
 }
 
 restart_restore_backend() {
@@ -112,7 +112,7 @@ restart_restore_backend() {
   fi
 
   MYSCOUTEE_SERVER_DIR="${SERVER_DIR}" \
-    "${COMPOSE_WRAPPER}" up -d --force-recreate profilemanagement
+    "${COMPOSE_WRAPPER}" up -d --force-recreate server
   BACKEND_RESTART_REQUIRED=false
 }
 
@@ -165,10 +165,10 @@ cleanup() {
   fi
   if [[ "${BACKEND_RESTART_REQUIRED}" == "true" \
     && "${RESTORE_INCOMPLETE}" == "true" ]]; then
-    echo "WARNING: restore is incomplete; profilemanagement remains stopped." >&2
+    echo "WARNING: restore is incomplete; server remains stopped." >&2
   elif [[ "${BACKEND_RESTART_REQUIRED}" == "true" ]]; then
     if ! restart_restore_backend; then
-      echo "WARNING: unable to restart profilemanagement after restore failure." >&2
+      echo "WARNING: unable to restart server after restore failure." >&2
     fi
   fi
   rm -rf "${WORK_DIR}"

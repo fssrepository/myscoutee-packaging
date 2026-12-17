@@ -89,15 +89,16 @@ def audit_images(installed):
                 for name in ['bootstrap_minio_seed.sh', 'start_minio_with_seed.sh']:
                     assert list(image_files(container, '/scripts/' + name).values()) == [(ROOT / 'server/docker/scripts' / name).read_bytes()]
                 print('PASS: MinIO bootstrap scripts')
-            elif row['service'] == 'profilemanagement':
+            elif row['service'] == 'server':
                 identity = json.loads((ROOT / 'config/packaging/release-project.json').read_text())['runtimeIdentity']
                 actual_user = run('docker', 'image', 'inspect', '--format', '{{.Config.User}}', row['imageId']).decode().strip()
                 assert actual_user == f"{identity['uid']}:{identity['gid']}", 'API image and host runtime ownership disagree'
                 jar = next(iter(image_files(container, '/app/spring-boot-application.jar').values()))
-                expected = ROOT / ('server/projects/profile/build/libs/profile-' + manifest['releaseVersion'] + '.jar')
+                name = json.loads((ROOT / 'config/packaging/release-project.json').read_text())['packageName']
+                expected = ROOT / ('server/app/java/build/libs/' + name + '-server-' + manifest['releaseVersion'] + '.jar')
                 assert digest(jar) == digest(expected.read_bytes()), 'API image has a stale JAR'
                 with zipfile.ZipFile(io.BytesIO(jar)) as archive:
-                    for name, content in files(ROOT / 'server/projects/profile/src/main/resources').items():
+                    for name, content in files(ROOT / 'server/app/java/src/main/resources').items():
                         assert archive.read('BOOT-INF/classes/' + name) == content, 'JAR resource: ' + name
                 print('PASS: exact built JAR and all source classpath resources (including DEV/PROD configuration)')
             else:
@@ -160,7 +161,7 @@ def audit_environments():
         result = subprocess.run(command + ['config', '--no-env-resolution', '--format', 'json'],
                                 env=probe, text=True, capture_output=True, check=True)
         services = json.loads(result.stdout)['services']
-        api = services['profilemanagement']
+        api = services['server']
         environment = api['environment']
         assert services['mongodb']['ulimits']['nofile'] == {'soft': 64000, 'hard': 64000}, \
             mode + ': Mongo open-file limits must not depend on Docker host defaults'
@@ -198,16 +199,16 @@ def audit_environments():
     assert identity['uid'] == identity['gid'] or ':' in account.splitlines()[-1], 'distinct group ID must be explicit'
     print('PASS: package policy, system account and production API build ownership agree')
     for profile in ('dev', 'prod'):
-        resource = (ROOT / f'server/projects/profile/src/main/resources/application-{profile}.yaml').read_text()
+        resource = (ROOT / f'server/app/java/src/main/resources/application-{profile}.yaml').read_text()
         assert '${EMAIL_SENDGRID_API_KEY:' in resource, profile + ': packaged email secret is ignored'
         assert '${EMAIL_SENDGRID_ENDPOINT:' in resource, profile + ': email endpoint override is ignored'
         if profile == 'prod':
             assert '${EMAIL_BASE_URL:https://localhost}' in resource, 'production email URL lost its HTTPS default'
     for mode in ('prod', 'e2e'):
-        dockerfile = (ROOT / f'server/docker/images/profilemanagement/{mode}/Dockerfile').read_text()
+        dockerfile = (ROOT / f'server/docker/images/server/java/{mode}/Dockerfile').read_text()
         assert 'ARG MYSCOUTEE_VERSION=' in dockerfile, mode
         if mode == 'prod':
-            assert re.search(r'^COPY (?:--chown=\S+ )?profile-\$\{MYSCOUTEE_VERSION\}\.jar ', dockerfile, re.M), 'production selects an ambiguous JAR'
+            assert re.search(r'^COPY (?:--chown=\S+ )?myscoutee(?:-template)?-server-\$\{MYSCOUTEE_VERSION\}\.jar ', dockerfile, re.M), 'production selects an ambiguous JAR'
         else:
             assert 'ENV MYSCOUTEE_VERSION=${MYSCOUTEE_VERSION}' in dockerfile, 'E2E Gradle build ignores version'
     print('PASS: DEV/PROD email credentials and exact production/E2E build version')
@@ -349,8 +350,8 @@ def main():
     equal_files(host_files('sysusers'), files(args.stage / 'usr/lib/sysusers.d'), 'system users')
     pairs = [('server/docker-compose-stun.yml', 'server/docker-compose-stun.yml'),
              ('config/packaging/compose/docker-compose.production-replicaset.yml', 'server/docker-compose.replicaset.yml'),
-             ('server/projects/profile/secrets/README.md', 'server/projects/profile/secrets/README.md'),
-             ('server/projects/profile/secrets/firebase-service-account.json.example', 'server/projects/profile/secrets/firebase-service-account.json.example')]
+             ('server/secrets/README.md', 'server/secrets/README.md'),
+             ('server/secrets/firebase-service-account.json.example', 'server/secrets/firebase-service-account.json.example')]
     for source, target in pairs:
         assert (ROOT / source).read_bytes() == (installed / target).read_bytes(), target
     compose = (ROOT / 'config/packaging/compose/docker-compose.production.yml').read_text().replace('docker-compose.production-replicaset.yml', 'docker-compose.replicaset.yml')

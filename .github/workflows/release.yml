@@ -28,23 +28,23 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: fssrepository/myscoutee-backend
-          ref: 63dc6b7089fe7511504d22aa11b995fc3cf60e92
+          ref: 01329f0d1b1954472401f602ddf22c161c27c27b
           path: myscoutee-backend
       - name: Check out pinned myscoutee-template integration fixture
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: fssrepository/myscoutee-template
-          ref: b0ac0816924fb9b6c4704ff7eb5215d26ca113e9
+          ref: 0e751a44c5cb5c7ce2432c9c67979cb1c2f448c4
           path: myscoutee-template
       - name: Check out pinned myscoutee-registry integration fixture
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: fssrepository/myscoutee-registry
-          ref: d0ca9864145fa533521a4ea6123a0332bfc40eff
+          ref: 20d50e927b6d864e4940dc7f32f03116365b5b86
           path: myscoutee-registry
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '22'
+          node-version: '24.22.1'
           registry-url: https://npm.pkg.github.com
           scope: '@fssrepository'
       - name: Verify package identity

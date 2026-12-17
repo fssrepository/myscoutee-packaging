@@ -4,7 +4,7 @@
     "fallbackVersion": "1.4.0",
     "architecture": "amd64",
     "frontendScript": "build:prod",
-    "backendTask": ":projects:profile:bootJar",
+    "backendTask": ":bootJar",
     "nginxNativeImage": "ghcr.io/fssrepository/myscoutee-nginx:1.4.6@sha256:6eacee48f9f4d7ab4de2ad259ab822ad3221b1946c8e41079b0d49eca882af27",
     "publishRegistry": "ghcr.io"
   },

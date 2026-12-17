@@ -463,7 +463,7 @@ rejected because it cannot safely recover the enrollment history. Restoring
 that directory transfers
 control of the registered deployment, so do not restore one deployment's
 identity onto a different independent installation. If the backend is running,
-the restore briefly stops and recreates `profilemanagement` around the
+the restore briefly stops and recreates `server` around the
 identity/state replacement so its registry retry worker cannot race the
 restore.
 

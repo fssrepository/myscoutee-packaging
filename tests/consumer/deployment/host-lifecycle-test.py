@@ -44,7 +44,7 @@ with tempfile.TemporaryDirectory(prefix='template-host-lifecycle-') as directory
                DPKG_MAINTSCRIPT_PACKAGE=f'{PACKAGE_NAME}', MYSCOUTEE_POSTRM_ENV_FILE=str(purge_env))
     executable(bin_dir/'systemctl', '#!/bin/sh\nprintf "systemctl %s\\n" "$*" >> "$HOST_TRACE"\n')
     executable(bin_dir/'rm', '#!/bin/sh\nprintf "rm %s\\n" "$*" >> "$HOST_TRACE"\n')
-    executable(bin_dir/'docker', f'#!/bin/sh\nprintf \'docker %s\n\' "$*" >> "$HOST_TRACE"\nif [ "$1" = images ]; then\n  printf \'%s\n\' {PACKAGE_NAME}-api:1.0.0-prod myscoutee-api:1.0.0-prod mongo:8.0.4 unrelated:1\nfi\n')
+    executable(bin_dir/'docker', f'#!/bin/sh\nprintf \'docker %s\n\' "$*" >> "$HOST_TRACE"\nif [ "$1" = images ]; then\n  printf \'%s\n\' {PACKAGE_NAME}-api:1.0.0-prod myscoutee-server:1.0.0-prod mongo:8.0.4 unrelated:1\nfi\n')
     postrm = temp / 'postrm'
     run(['python3',str(ROOT/'config/packaging/node_modules/@fssrepository/myscoutee-packaging/release/build/render-debian.py'),str(ROOT/'packaging'),str(postrm)],env)
     run(['bash',str(postrm),'remove'],env)
@@ -128,12 +128,12 @@ printf '%s\n' "${HOST_HEALTH:-healthy}"
     trace.write_text('')
     run(['bash',str(ROOT/'build/scripts/restore-production.sh'),str(archive)],dict(env,CONFIRM_RESTORE='true',HOST_RESTORE_EXIT='1'),success=False)
     assert (key/'deployment-master-key').read_text() == '7'*64+'\n'
-    assert 'stop profilemanagement' in trace.read_text()
+    assert 'stop server' in trace.read_text()
     assert 'up -d' not in trace.read_text()
     trace.write_text('')
     run(['bash',str(ROOT/'build/scripts/restore-production.sh'),str(archive)],dict(env,CONFIRM_RESTORE='true'))
     assert (key/'deployment-master-key').read_text() == '5'*64+'\n'
-    assert 'up -d --force-recreate profilemanagement' in trace.read_text()
+    assert 'up -d --force-recreate server' in trace.read_text()
     (key/'deployment-master-key').unlink()
     run(['bash',str(ROOT/'build/scripts/backup-production.sh')],env,success=False)
 print('PASS: template purge isolation, all seven selected services, ingress preservation, complete backup and failed/successful Mongo/key restore orchestration.')

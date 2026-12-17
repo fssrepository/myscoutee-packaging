@@ -74,11 +74,11 @@ class QaReleaseTest(unittest.TestCase):
             images.mkdir()
             config = b'{"architecture":"amd64","rootfs":{"type":"layers","diff_ids":[]}}'
             image_id = hashlib.sha256(config).hexdigest()
-            reference = 'myscoutee-api:1.0.0-prod'
-            with tarfile.open(images / 'myscoutee-api-1.0.0-prod.tar', 'w') as tar:
+            reference = 'myscoutee-server:1.0.0-prod'
+            with tarfile.open(images / 'myscoutee-server-1.0.0-prod.tar', 'w') as tar:
                 tar_add(tar, 'manifest.json', [{'Config': 'blobs/sha256/' + image_id, 'RepoTags': [reference], 'Layers': []}])
                 tar_add(tar, 'index.json', {'manifests': [{'annotations': {'io.containerd.image.name': 'docker.io/library/' + reference, 'org.opencontainers.image.ref.name': '1.0.0-prod'}}]})
-                tar_add(tar, 'repositories', {'myscoutee-api': {'1.0.0-prod': image_id}})
+                tar_add(tar, 'repositories', {'myscoutee-server': {'1.0.0-prod': image_id}})
                 tar_add(tar, 'blobs/sha256/' + image_id, config)
             (packaging / 'templates/myscoutee.env').write_text('MYSCOUTEE_VERSION=1.0.0\nMYSCOUTEE_PRODUCTION_IMAGE=' + reference + '\n')
             (packaging / 'IMAGE-MANIFEST.json').write_text(json.dumps({'releaseVersion': '1.0.0', 'bundled': True, 'images': [{'reference': reference, 'imageId': 'sha256:' + image_id}]}))
@@ -107,10 +107,10 @@ class QaReleaseTest(unittest.TestCase):
             call('dpkg-deb', '-x', new_deb, extracted)
             new_packaging = extracted / 'opt/myscoutee/packaging'
             self.assertEqual((new_packaging / 'VERSION').read_text(), '1.0.0-qa.1\n')
-            self.assertIn('myscoutee-api:1.0.0-qa.1-prod', (new_packaging / 'templates/myscoutee.env').read_text())
-            with tarfile.open(extracted / 'opt/myscoutee/images/myscoutee-api-1.0.0-qa.1-prod.tar') as tar:
+            self.assertIn('myscoutee-server:1.0.0-qa.1-prod', (new_packaging / 'templates/myscoutee.env').read_text())
+            with tarfile.open(extracted / 'opt/myscoutee/images/myscoutee-server-1.0.0-qa.1-prod.tar') as tar:
                 self.assertEqual(tar.extractfile('blobs/sha256/' + image_id).read(), config)
-                self.assertEqual(json.load(tar.extractfile('manifest.json'))[0]['RepoTags'], ['myscoutee-api:1.0.0-qa.1-prod'])
+                self.assertEqual(json.load(tar.extractfile('manifest.json'))[0]['RepoTags'], ['myscoutee-server:1.0.0-qa.1-prod'])
                 self.assertEqual(json.load(tar.extractfile('index.json'))['manifests'][0]['annotations']['org.opencontainers.image.ref.name'], '1.0.0-qa.1-prod')
             self.assertEqual([sha(deb), sha(client)], before)
             call('dpkg', '--compare-versions', '1.0.0~qa.1', 'lt', '1.0.0~qa.2')

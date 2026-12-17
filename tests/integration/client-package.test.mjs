@@ -101,7 +101,7 @@ set -eu
 [[ "$1 $2" == "image inspect" ]] || { touch "$FAIL_MARKER"; exit 1; }
 case "$*" in
   *-nginx:*-prod) service=nginx; versions="$MYSCOUTEE_COMPATIBLE_PACKAGE_VERSIONS" ;;
-  *-api:*-prod) service=profilemanagement; versions="" ;;
+  *-server:*-prod) service=server; versions="" ;;
   *) echo '{}'; exit 0 ;;
 esac
 jq -n --arg svc "$service" --arg versions "$versions" '{"io.myscoutee.service":$svc,
@@ -112,11 +112,11 @@ jq -n --arg svc "$service" --arg versions "$versions" '{"io.myscoutee.service":$
         MYSCOUTEE_VERSION: '1.5.1', GITHUB_REPOSITORY_OWNER: 'fixture' };
       delete env.MYSCOUTEE_COMPATIBLE_PACKAGE_VERSIONS;
       assert.throws(() => run('node', [cli, '--project-root', project, 'release', 'publish-images'],
-        { env, stdio: 'pipe' }), /Rebuild .*?-api:1\.5\.1-prod/);
+        { env, stdio: 'pipe' }), /Rebuild .*?-server:1\.5\.1-prod/);
       assert.equal(existsSync(marker), false);
       run('node', [cli, '--project-root', project, 'client', 'install', '--help']);
       const help = run('node', [cli, '--project-root', project, 'client', 'install-temporary-image', '--help']);
-      if (product === 'myscoutee-template') assert.ok(!help.includes('Services: nginx, profilemanagement, mongodb, redis, minio, registry'));
+      if (product === 'myscoutee-template') assert.ok(!help.includes('Services: nginx, server, mongodb, redis, minio, registry'));
       const output = resolve(project, 'dist');
       run('node', [cli, '--project-root', project, 'client-tools'], {
         env: { ...process.env, MYSCOUTEE_VERSION: '1.0.0', MYSCOUTEE_DIST_DIR: output },

@@ -54,7 +54,14 @@ fi
 for tool in docker jq flock dpkg-query realpath tar python3; do command -v "$tool" >/dev/null || fail "Missing $tool"; done
 server="${MYSCOUTEE_SERVER_DIR:-$(jq -r '.serverDirectory' <<< "$client_policy")}"
 state_root="$(jq -r '.stateDirectory' <<< "$client_policy")"
-service_state="$state_root/$(jq -r --arg service "$service" '.stateDirectory // ("temporary-images/" + $service)' <<< "$service_policy")"
+# Keep the existing Compose service and rollback history on a pre-rename DEB.
+# Image identity and compatibility are still checked against the new policy.
+compose_service="$(docker inspect "$container" | jq -er '.[0].Config.Labels["com.docker.compose.service"]')"
+if [[ "$compose_service" != "$service" ]]; then
+  [[ "$service" == server && "$compose_service" == profilemanagement && "$image_var" == MYSCOUTEE_PRODUCTION_IMAGE ]] \
+    || fail 'Container is not the selected Compose service.'
+fi
+service_state="$state_root/$(jq -r --arg service "$compose_service" '.stateDirectory // ("temporary-images/" + $service)' <<< "$service_policy")"
 if [[ -n "$frontend_version_file" ]]; then
   state_dir="${MYSCOUTEE_TEMP_IMAGE_STATE_DIR:-${MYSCOUTEE_TEMP_FRONTEND_STATE_DIR:-$service_state}}"
 else
@@ -120,7 +127,7 @@ inspect() { docker inspect "$container" | jq -er "$1"; }
 current_id="$(inspect '.[0].Image')"
 project="$(inspect '.[0].Config.Labels["com.docker.compose.project"]')"
 [[ "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || fail 'Invalid existing Compose project.'
-[[ "$(inspect '.[0].Config.Labels["com.docker.compose.service"]')" == "$service" ]] || fail 'Container is not the selected Compose service.'
+[[ "$(inspect '.[0].Config.Labels["com.docker.compose.service"]')" == "$compose_service" ]] || fail 'Compose service changed during the update.'
 [[ "$(inspect '.[0].Config.Labels["com.docker.compose.project.working_dir"]')" == "$server" ]] || fail 'Container belongs to another deployment.'
 if [[ "$action" == status ]]; then
   if [[ -f "$state" ]]; then
@@ -146,7 +153,7 @@ done
 # Dependencies are never recreated by this helper.
 run_image() {
   local image="$1"
-  (cd "$server" && env "$image_var=$image" "${compose[@]}" up -d --no-deps --pull never --wait --wait-timeout 180 --no-build "$service")
+  (cd "$server" && env "$image_var=$image" "${compose[@]}" up -d --no-deps --pull never --wait --wait-timeout 180 --no-build "$compose_service")
 }
 healthy_image() {
   [[ "$(inspect '.[0].Image')" == "$1" && "$(inspect '.[0].State.Health.Status')" == healthy ]]

@@ -20,18 +20,18 @@ systemctl is-active --quiet "${RELEASE_PROJECT_NAME}-update-status.socket"
 unset MYSCOUTEE_VERSION
 while IFS= read -r name; do unset "$name"; done < <(jq -r '.images[].environment' "$RELEASE_PROJECT_POLICY")
 configuration="$("$COMPOSE" config --no-env-resolution --format json)"
-backend_container="$(jq -er '.services.profilemanagement.container_name' <<< "$configuration")"
-support_services_json="$(jq -ce '[.services | keys[] | select(. != "nginx" and . != "profilemanagement")] | select(length>0)' <<< "$configuration")"
+backend_container="$(jq -er '.services.server.container_name' <<< "$configuration")"
+support_services_json="$(jq -ce '[.services | keys[] | select(. != "nginx" and . != "server")] | select(length>0)' <<< "$configuration")"
 mapfile -t support_services < <(jq -r '.[]' <<< "$support_services_json")
 
-"$COMPOSE" stop profilemanagement
+"$COMPOSE" stop server
 printf '[myscoutee-update-phase] PREPARING_DATA\n'
 "${SCRIPT_DIR}/reset-demo-state.sh"
 "${SCRIPT_DIR}/sync-i18n-seeds.sh" --prepare-only
 "${SCRIPT_DIR}/migrate-production-data.sh"
 printf '[myscoutee-update-phase] STARTING_SERVICES\n'
 "$COMPOSE" up -d --no-deps --wait --wait-timeout "$TIMEOUT" "${support_services[@]}"
-"$COMPOSE" up -d --no-deps profilemanagement
+"$COMPOSE" up -d --no-deps server
 printf '[myscoutee-update-phase] WAITING_FOR_HEALTH\n'
 deadline=$((SECONDS + TIMEOUT))
 while (( SECONDS < deadline )); do

@@ -16,6 +16,17 @@ release_config_load() {
   RELEASE_DEBIAN_SETTINGS="$(jq -es '.[0].lifecycle * (.[1] // {})' "${debian_inputs[@]}")" || return 1
 }
 
+release_backend_language() {
+  local language="${SERVER_LANGUAGE:-}"
+  if [[ -z "$language" && -f "$1/.env" ]]; then
+    language="$(sed -n 's/^SERVER_LANGUAGE=//p' "$1/.env" | head -n 1)"
+  fi
+  case "${language:-java}" in
+    java) printf '%s\n' java ;;
+    *) echo "Unsupported SERVER_LANGUAGE=$language. Available: java." >&2; return 2 ;;
+  esac
+}
+
 release_frontend_directory() {
   local project="$1" path=frontend
   if [[ -n "${MYSCOUTEE_FRONTEND_DIR:-}" ]]; then

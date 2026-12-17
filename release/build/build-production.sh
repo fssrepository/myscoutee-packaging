@@ -8,6 +8,8 @@ source "${SCRIPT_DIR}/../lib/release-config.sh"
 release_config_load "${REPO_ROOT}"
 release_image_compatibility "$REPO_ROOT"
 SERVER_DIR="${REPO_ROOT}/server"
+SERVER_LANGUAGE="$(release_backend_language "$SERVER_DIR")"
+export SERVER_LANGUAGE
 FRONTEND_DIR="$(release_frontend_directory "$REPO_ROOT")"
 
 read_version() {
@@ -41,7 +43,7 @@ if [[ "${BUILD_FRONTEND}" == "true" ]]; then
 fi
 
 if [[ "${BUILD_BACKEND}" == "true" ]]; then
-  (cd "${SERVER_DIR}" && ./gradlew "$(release_config_value .build.backendTask)")
+  (cd "${SERVER_DIR}/app/${SERVER_LANGUAGE}" && ./gradlew "$(release_config_value .build.backendTask)")
 fi
 
 if [[ "${BUILD_IMAGES}" == "true" ]]; then

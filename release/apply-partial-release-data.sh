@@ -57,7 +57,7 @@ if [[ -f "$media_manifest" ]]; then
  api_service="$(jq -er .apiService "$policy")"
  api_container="$(jq -er --arg service "$api_service" '.images[] | select(.service == $service) | .container' "$release/scripts/release-project.json")"
  [[ "$(docker inspect --format '{{.State.Running}}' "$api_container")" == false ]] || {
-  echo 'Stop profilemanagement with the installed Compose helper before applying the media release data.' >&2
+  echo 'Stop server with the installed Compose helper before applying the media release data.' >&2
   exit 1
  }
 fi
