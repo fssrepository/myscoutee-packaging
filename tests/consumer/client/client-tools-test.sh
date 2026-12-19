@@ -34,7 +34,7 @@ case "${3:-}" in
     printf '%s\n' "${OPERATOR_CLIENT_TEST_PACKAGE_NAME:-myscoutee}"
     ;;
   Version)
-    printf '1.0.0\n'
+    printf '%s\n' "${OPERATOR_CLIENT_TEST_CANDIDATE_VERSION:-1.0.0}"
     ;;
   *)
     exit 2
@@ -44,7 +44,10 @@ SCRIPT
 
 cat > "${FAKE_BIN}/dpkg" <<'SCRIPT'
 #!/usr/bin/env bash
-[[ "${1:-}" == "--validate-version" ]] || exit 2
+case "${1:-}" in
+  --validate-version|--compare-versions) exec /usr/bin/dpkg "$@" ;;
+  *) exit 2 ;;
+esac
 SCRIPT
 
 cat > "${FAKE_BIN}/setsid" <<'SCRIPT'
@@ -212,6 +215,30 @@ grep -Fq \
 if grep -Fq $'node\t' "${COMMAND_LOG}"; then
   fail "release-bundle wrapper executed deployment verification"
 fi
+
+check_variant() {
+  local installed=$1 candidate=$2 expected=$3 result=accepted
+  : > "${COMMAND_LOG}"
+  PATH="${FAKE_BIN}:/usr/bin:/bin" CONFIG_FILE="${CONFIG_FILE}" \
+    OPERATOR_CLIENT_TEST_LOG="${COMMAND_LOG}" OPERATOR_CLIENT_TEST_SUDO_SECRET="${SUDO_SECRET}" \
+    OPERATOR_CLIENT_TEST_INSTALLED_VERSION="$installed" OPERATOR_CLIENT_TEST_CANDIDATE_VERSION="$candidate" \
+    "${CLIENT_TOOLS_DIR}/install.sh" "${DEB_FILE}" > "${INSTALL_OUTPUT}" 2>&1 || result=rejected
+  [[ "$result" = "$expected" ]] || fail "unexpected $result for $installed -> $candidate"
+  if [[ "$result" = rejected ]]; then
+    ! grep -Fq $'scp\t' "${COMMAND_LOG}" || fail "rejected package was uploaded"
+  else
+    grep -Fq $'scp\t' "${COMMAND_LOG}" || fail "accepted package was not uploaded"
+    grep -Fq -- "--expected-version ${candidate%-*}" "${INSTALL_OUTPUT}" || fail "wrong public version"
+  fi
+}
+check_variant 1.5.2 1.6.0-java accepted
+check_variant 1.5.2 1.6.0-go rejected
+for language in java go rust; do
+  check_variant "1.6.0-$language" "1.6.1-$language" accepted
+  check_variant "1.6.1-$language" "1.6.0-$language" rejected
+done
+check_variant 1.6.0-go 1.6.1-rust rejected
+check_variant 1.6.0-rust 1.6.1-java rejected
 
 SIGNED_REQUIRED_CONFIG="${TEST_ROOT}/signed-required.env"
 sed '/^ALLOW_UNSIGNED_LOCAL_PACKAGE=/d' \

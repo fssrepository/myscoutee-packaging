@@ -34,7 +34,14 @@ Product compatibility history stays in each project's
 `config/packaging/release/update-compatibility-policy.json`. The existing
 release-project policy remains a project input; the external verifier is shared.
 
-From the selected application root:
+From 1.6.0 prepare each server variant in its own output directory with
+the same release key. For each DEB the upload list includes a matching
+`<project>-release_<version>-<language>.json` and signed
+`myscoutee-update-<language>.json`. When combining the lists for a single
+release, verify the public key fingerprint matches and include the shared
+public key once. Keep image-only updates in the registry.
+
+Run the signing tests from the selected application root.
 
 ```sh
 python3 ../myscoutee-packaging/release/signing/prepare-release.py --help

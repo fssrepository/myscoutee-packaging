@@ -21,7 +21,7 @@ Usage:
     --channel stable \
     [--output-dir /path/to/release]
 
-Creates myscoutee-release_<version>.json with detached Ed25519 signatures.
+Creates myscoutee-release_<version>[-<language>].json with detached Ed25519 signatures.
 The private key must already exist as an unencrypted PKCS#8 PEM file. This
 command never creates, copies, or embeds a private key.
 EOF
@@ -325,7 +325,7 @@ if [[ -z "${OUTPUT_DIR}" ]]; then
 fi
 [[ -d "${OUTPUT_DIR}" && ! -L "${OUTPUT_DIR}" ]] \
   || fail "The output directory must be an existing, non-symbolic-link directory."
-manifest_path="${OUTPUT_DIR}/${RELEASE_PROJECT_NAME}-release_${release_version}.json"
+manifest_path="${OUTPUT_DIR}/${RELEASE_PROJECT_NAME}-release_${deb_version/\~/-}.json"
 [[ ! -L "${manifest_path}" ]] \
   || fail "The release manifest path must not be a symbolic link."
 MANIFEST_TMP="$(mktemp "${OUTPUT_DIR}/.${RELEASE_PROJECT_NAME}-release_${release_version}.XXXXXX")"

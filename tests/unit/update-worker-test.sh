@@ -10,7 +10,11 @@ for input in runtime/update/myscoutee-update-worker.sh runtime/update/myscoutee-
  release/lib/image-content-fingerprint.sh release/lib/release-project.sh; do
  cp "$SOURCE_ROOT/$input" "$WORKER_SOURCE/"
 done
-install -m 0644 "$SOURCE_ROOT/tests/fixtures/update-worker/release-project.json" "$WORKER_SOURCE/release-project.json"
+language="${UPDATE_TEST_LANGUAGE:-java}"
+case "$language" in java|go|rust) ;; *) exit 2 ;; esac
+jq --arg language "$language" '.serverLanguage = $language' \
+  "$SOURCE_ROOT/tests/fixtures/update-worker/release-project.json" > "$WORKER_SOURCE/release-project.json"
+chmod 0644 "$WORKER_SOURCE/release-project.json"
 WORKER_SCRIPT="$WORKER_SOURCE/myscoutee-update-worker.sh"
 SAFE_COPY_HELPER="$WORKER_SOURCE/myscoutee-safe-copy.py"
 FINGERPRINT_HELPER="$WORKER_SOURCE/image-content-fingerprint.sh"
@@ -46,9 +50,11 @@ PRIVATE_KEY="${TEST_ROOT}/release-private-key.pem"
 PUBLIC_KEY="${TEST_ROOT}/release-public-key.pem"
 PUBLIC_DER="${TEST_ROOT}/release-public-key.der"
 PACKAGE_ROOT="${TEST_ROOT}/package-root"
-PACKAGE_PATH="${TEST_ROOT}/myscoutee_999.0.0_test.deb"
-PACKAGE_VERSION="${UPDATE_TEST_RELEASE_VERSION:-999.0.0}"
-DEBIAN_PACKAGE_VERSION="${PACKAGE_VERSION/-/\~}"
+export UPDATE_TEST_RELEASE_VERSION="${UPDATE_TEST_RELEASE_VERSION:-1.6.1}"
+PACKAGE_VERSION="$UPDATE_TEST_RELEASE_VERSION"
+export UPDATE_TEST_VARIANT="-$language"
+DEBIAN_PACKAGE_VERSION="${PACKAGE_VERSION/-/\~}$UPDATE_TEST_VARIANT"
+PACKAGE_PATH="${TEST_ROOT}/myscoutee_${PACKAGE_VERSION}${UPDATE_TEST_VARIANT}_test.deb"
 PACKAGE_CHANNEL="stable"
 HOST_ARCH="$(dpkg --print-architecture)"
 IMAGE_INSPECT_DIR="${TEST_ROOT}/image-inspect"
@@ -67,7 +73,7 @@ mkdir -p \
   "${IMAGE_INSPECT_DIR}" \
   "${PACKAGE_ROOT}/DEBIAN" \
   "${PACKAGE_ROOT}/opt/myscoutee/packaging"
-printf '%s\n' '1.0.0' > "${VERSION_FILE}"
+printf '%s\n' "1.6.0$UPDATE_TEST_VARIANT" > "${VERSION_FILE}"
 : > "${APT_CALLS_FILE}"
 
 openssl genpkey -algorithm ED25519 -out "${PRIVATE_KEY}"
@@ -120,12 +126,12 @@ printf '%s\n' \
   'case "${format}" in' \
   '  "{{.Config.Image}}")' \
   '    case "${container}" in' \
-  '      nginx) printf "%s\n" "myscoutee-nginx:${UPDATE_TEST_RELEASE_VERSION:-999.0.0}-prod" ;;' \
-  '      myscoutee) printf "%s\n" "myscoutee-server:${UPDATE_TEST_RELEASE_VERSION:-999.0.0}-prod" ;;' \
-  '      minio) printf "%s\n" "myscoutee-minio:${UPDATE_TEST_RELEASE_VERSION:-999.0.0}-prod" ;;' \
-  '      registry-demo) printf "%s\n" "myscoutee-registry:${UPDATE_TEST_RELEASE_VERSION:-999.0.0}-prod" ;;' \
-  '      payment-simulator) printf "%s\n" "myscoutee-payment-simulator:${UPDATE_TEST_RELEASE_VERSION:-999.0.0}-prod" ;;' \
-  '      mcp) printf "%s\n" "myscoutee-mcp:${UPDATE_TEST_RELEASE_VERSION:-999.0.0}-prod" ;;' \
+  '      nginx) printf "%s\n" "myscoutee-nginx:${UPDATE_TEST_RELEASE_VERSION}-prod" ;;' \
+  '      myscoutee) printf "%s\n" "myscoutee-server:${UPDATE_TEST_RELEASE_VERSION}${UPDATE_TEST_VARIANT}-prod" ;;' \
+  '      minio) printf "%s\n" "myscoutee-minio:${UPDATE_TEST_RELEASE_VERSION}-prod" ;;' \
+  '      registry-demo) printf "%s\n" "myscoutee-registry:${UPDATE_TEST_RELEASE_VERSION}-prod" ;;' \
+  '      payment-simulator) printf "%s\n" "myscoutee-payment-simulator:${UPDATE_TEST_RELEASE_VERSION}-prod" ;;' \
+  '      mcp) printf "%s\n" "myscoutee-mcp:${UPDATE_TEST_RELEASE_VERSION}-prod" ;;' \
   '      *) exit 1 ;;' \
   '    esac' \
   '    ;;' \
@@ -345,7 +351,7 @@ jq -n \
       {
         service: "server",
         container: "myscoutee",
-        reference: ("myscoutee-server:" + $version + "-prod"),
+        reference: ("myscoutee-server:" + $version + env.UPDATE_TEST_VARIANT + "-prod"),
         imageId: $apiId,
         contentFingerprint: $apiFingerprint
       },
@@ -421,6 +427,13 @@ dpkg --compare-versions "$(debian_version 1.0.0-qa.3)" gt "$(debian_version 1.0.
   || fail "skipped QA release versions are not ordered correctly"
 dpkg --compare-versions "$(debian_version 1.0.0)" gt "$(debian_version 1.0.0-qa.3)" \
   || fail "stable release must be newer than its QA prerelease"
+
+[[ "$(installed_version)" = "1.6.0" ]] || fail "installed version did not match $language"
+other=java
+[[ "$language" != java ]] || other=rust
+printf '1.6.0-%s\n' "$other" > "$VERSION_FILE"
+if observed="$(installed_version)"; then fail "another installed language was accepted as $observed"; fi
+printf '1.6.0-%s\n' "$language" > "$VERSION_FILE"
 
 CURRENT_RELEASE_VERSION="${PACKAGE_VERSION}"
 validate_image_manifest \
@@ -547,7 +560,7 @@ jq -se '[.[].phase] == ["VERIFYING", "INSTALLING", "LOADING_IMAGES", "RESTARTING
 [[ "$(stat -c '%g' "${SUCCESS_STATUS}")" == "${MYSCOUTEE_API_GROUP_ID}" ]] \
   || fail "worker status does not use the API group"
 
-printf '%s\n' '1.0.0' > "${VERSION_FILE}"
+printf '%s\n' "1.6.0$UPDATE_TEST_VARIANT" > "${VERSION_FILE}"
 TAMPER_JOB="upd_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 TAMPER_REQUEST="$(stage_request "${TAMPER_JOB}")"
 printf '%s' tampered >> "${STAGING_DIR}/${TAMPER_JOB}/myscoutee.deb"
@@ -616,7 +629,7 @@ CRASH_JOB="upd_dddddddddddddddddddddddddddddddd"
 CRASH_REQUEST="$(stage_request "${CRASH_JOB}")"
 read_request "${CRASH_REQUEST}" || fail "crash fixture request is invalid"
 prepare_job_context || fail "crash fixture job could not be prepared"
-CURRENT_VERSION="1.0.0"
+CURRENT_VERSION="1.6.0"
 write_status "INSTALLING" 85 "Simulated interrupted install."
 printf '%s\n' "${DEBIAN_PACKAGE_VERSION}" > "${VERSION_FILE}"
 cp "${PACKAGE_ROOT}/opt/myscoutee/packaging/IMAGE-MANIFEST.json" \
@@ -631,11 +644,11 @@ jq -e '.phase == "COMPLETED"' \
   || fail "crash reconciliation retried apt"
 
 RECOVERY_JOB="upd_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
-printf '%s\n' '1.0.0' > "${VERSION_FILE}"
+printf '%s\n' "1.6.0$UPDATE_TEST_VARIANT" > "${VERSION_FILE}"
 RECOVERY_REQUEST="$(stage_request "${RECOVERY_JOB}")"
 read_request "${RECOVERY_REQUEST}" || fail "recovery fixture request is invalid"
 prepare_job_context || fail "recovery fixture job could not be prepared"
-CURRENT_VERSION="1.0.0"
+CURRENT_VERSION="1.6.0"
 write_status "INSTALLING" 85 "Simulated ambiguous install."
 if run_request "${RECOVERY_REQUEST}"; then
   fail "ambiguous interrupted update reported success"
@@ -672,7 +685,7 @@ prune_cache
   || fail "cache retention did not enforce its configured bound"
 
 # A downgrade must bind the exact previous package to the installed source.
-printf '%s\n' '1000.0.0' > "${VERSION_FILE}"
+printf '%s\n' "1000.0.0$UPDATE_TEST_VARIANT" > "${VERSION_FILE}"
 ROLLBACK_PARENT="upd_12345678901234567890123456789012"
 ROLLBACK_JOB="upd_12345678901234567890123456789013"
 ROLLBACK_REQUEST="$(stage_request "$ROLLBACK_JOB")"

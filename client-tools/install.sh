@@ -184,9 +184,6 @@ echo "Debian package: ${DEB_PATH}"
 echo "Package: ${PACKAGE_NAME} ${PACKAGE_VERSION}"
 echo "Remote path: ${REMOTE_DEB_PATH}"
 
-echo "Uploading Debian package..."
-remote_transport_scp "$DEB_PATH" "$REMOTE_DEB_PATH"
-
 installed_version="$(
   remote_transport_run sh -c \
     "dpkg-query -W -f='\${Version}' '${RELEASE_PROJECT_NAME}' 2>/dev/null || true"
@@ -199,6 +196,12 @@ else
   echo "Remote package state: ${installed_version} -> ${PACKAGE_VERSION}"
 fi
 
+if [ -n "$installed_version" ]; then
+  candidate_language="$RELEASE_PROJECT_LANGUAGE"
+  (release_project_parse_deb "$installed_version" && [ "$candidate_language" = "$RELEASE_PROJECT_LANGUAGE" ]) \
+    || fail "installed package version or server language does not match the candidate"
+fi
+
 if [ -n "$installed_version" ] \
     && dpkg --compare-versions \
       "$installed_version" gt "$PACKAGE_VERSION"; then
@@ -206,6 +209,9 @@ if [ -n "$installed_version" ] \
     fail "refusing downgrade ${installed_version} -> ${PACKAGE_VERSION}; set ALLOW_DOWNGRADE=true explicitly"
   fi
 fi
+
+echo "Uploading Debian package..."
+remote_transport_scp "$DEB_PATH" "$REMOTE_DEB_PATH"
 
 if is_truthy "$RUN_APT_UPDATE"; then
   echo "Refreshing remote APT metadata..."

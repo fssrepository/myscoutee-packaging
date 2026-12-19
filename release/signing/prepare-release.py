@@ -32,7 +32,9 @@ def prepare_release(deb, client_tools, key, tag, minimum_version, maximum_versio
             raise ValueError('Inputs must be regular non-symlink files')
     args = SimpleNamespace(deb=deb, client_tools=client_tools, tag=tag,
                            minimum_version=minimum_version, maximum_version=maximum_version)
-    version = re.sub(r'-(java|go|rust)$', '', run('dpkg-deb', '-f', deb, 'Version')).replace('~', '-')
+    package_version = run('dpkg-deb', '-f', deb, 'Version').replace('~', '-')
+    version = re.sub(r'-(java|go|rust)$', '', package_version)
+    catalog = f'myscoutee-update{package_version[len(version):]}.json'
     if tag != 'v' + version or (channel == 'stable' and '-qa.' in version):
         raise ValueError('Tag/channel must match the actual Debian version')
     project_policy = project_root / 'config/packaging/release-project.json'
@@ -42,14 +44,14 @@ def prepare_release(deb, client_tools, key, tag, minimum_version, maximum_versio
     output = deb.resolve().parent
     if client_tools.resolve().parent != output or key.resolve().is_relative_to(output):
         raise ValueError('Artifacts must share an output directory; keep the key outside it')
-    names = ['RELEASE.json', 'update-manifest.source.json', 'myscoutee-update.json',
-             f'{project}-release_{version}.json', 'release-public.pem']
+    names = ['RELEASE.json', 'update-manifest.source.json', catalog,
+             f'{project}-release_{package_version}.json', 'release-public.pem']
     if any((output / name).exists() or (output / name).is_symlink() for name in names):
         raise ValueError('Signed output already exists; refusing to replace it')
     run('bash', SOURCE / 'release/signing/sign-release-artifacts.sh', '--project-root', project_root,
         '--private-key', key, '--deb', args.deb.resolve(),
         '--client-tools', args.client_tools.resolve(), '--channel', channel, '--output-dir', output)
-    package_manifest = json.loads((output / f'{project}-release_{version}.json').read_text())
+    package_manifest = json.loads((output / f'{project}-release_{package_version}.json').read_text())
     artifact = next(item for item in package_manifest['artifacts'] if item['purpose'] == 'debian-package')
     public_key = output / 'release-public.pem'
     run('openssl', 'pkey', '-in', key, '-pubout', '-out', public_key)
@@ -71,13 +73,13 @@ def prepare_release(deb, client_tools, key, tag, minimum_version, maximum_versio
     source.write_text(json.dumps(manifest, indent=2) + '\n')
     run('python3', SOURCE / 'release/signing/sign-update-manifest.py', '--private-key', key,
         '--compatibility-policy', project_root / 'config/packaging/release/update-compatibility-policy.json',
-        '--manifest', source, '--output', output / 'myscoutee-update.json')
+        '--manifest', source, '--output', output / catalog)
     fingerprint = 'sha256:' + hashlib.sha256(public_der).hexdigest()
     for path in (args.deb.resolve(), args.client_tools.resolve()):
         run('node', SOURCE / 'bin/packaging.mjs',
             '--project-root', project_root, 'client', 'verify-release', path,
-            output / f'{project}-release_{version}.json', public_key, fingerprint)
-    envelope = json.loads((output / 'myscoutee-update.json').read_text())
+            output / f'{project}-release_{package_version}.json', public_key, fingerprint)
+    envelope = json.loads((output / catalog).read_text())
     with tempfile.TemporaryDirectory(prefix='qa-sign-verify-') as temp:
         message, signature = Path(temp) / 'message', Path(temp) / 'signature'
         message.write_bytes(b'myscoutee-update-catalog-v1\n' + base64.b64decode(envelope['manifestBase64'], validate=True))
@@ -96,8 +98,8 @@ def prepare_release(deb, client_tools, key, tag, minimum_version, maximum_versio
     # Keep both signatures and local checksums. The installer carries the tools.
     record = {'tag': tag, 'version': version, 'channel': channel, 'repository': repository,
               'artifactSha256': artifact['sha256'], 'trustedPublicKeySpkiSha256': fingerprint,
-              'upload': [artifact['filename'], f'{project}-release_{version}.json',
-                         'myscoutee-update.json', 'release-public.pem', deb.name + '.sha256'],
+              'upload': [artifact['filename'], f'{project}-release_{package_version}.json',
+                         catalog, 'release-public.pem', deb.name + '.sha256'],
               'privateKeyPublished': False, 'artifactSignaturesVerified': True,
               'updateManifestSignatureVerified': True}
     (output / 'RELEASE.json').write_text(json.dumps(record, indent=2) + '\n')

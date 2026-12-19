@@ -34,13 +34,15 @@ def main():
     key_dir = args.key_directory.resolve()
     if key_dir.is_relative_to(ROOT) or not re.fullmatch(r'v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-qa\.(0|[1-9][0-9]*)', args.tag):
         parser.error('Use an external QA key directory and a versioned QA tag')
-    version = run('dpkg-deb', '-f', args.deb, 'Version').replace('~', '-')
+    package_version = run('dpkg-deb', '-f', args.deb, 'Version').replace('~', '-')
+    version = re.sub(r'-(java|go|rust)$', '', package_version)
     if args.tag != f'v{version}':
         parser.error('Tag must match the actual Debian prerelease version')
     output = args.deb.resolve().parent
     if args.client_tools.resolve().parent != output or key_dir.is_relative_to(output):
         parser.error('Both artifacts must share a release directory; key storage must be outside it')
-    if any((output / name).exists() for name in ('QA-RELEASE.json', 'myscoutee-update.json', f'{PRODUCT}-release_{version}.json')):
+    if any((output / name).exists() for name in ('QA-RELEASE.json', f'myscoutee-update{package_version[len(version):]}.json',
+                                               f'{PRODUCT}-release_{package_version}.json')):
         parser.error('Signed output already exists; refusing to overwrite it')
     # Limit compatibility to canonical versions accepted by the release tooling.
     for value in (args.minimum_version, args.maximum_version):

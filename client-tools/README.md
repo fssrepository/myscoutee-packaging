@@ -208,8 +208,15 @@ use APT. An already installed copy of the same version is unpacked over the
 existing payload, then configured with APT dependency repair and
 `--no-remove`; it is never removed first.
 
-For a GitHub Release, download the DEB, `myscoutee-release_<version>.json`, and
-the release public key. Configure `RELEASE_MANIFEST_PATH`,
+For a GitHub Release, download the DEB, the matching package manifest and
+the release public key. From 1.6.0 the manifest includes the same language
+suffix as the DEB, for example `myscoutee-release_1.6.0-java.json`. Earlier
+manifests use `myscoutee-release_<version>.json`. Use the signed installer
+once to move an unsuffixed Java installation to the Java variant. The
+installer checks the installed language before uploading the package.
+Subsequent updates and rollbacks must use that same language.
+
+Configure `RELEASE_MANIFEST_PATH`,
 `RELEASE_PUBLIC_KEY_PATH`, and the complete
 `RELEASE_PUBLIC_KEY_FINGERPRINT=sha256:<64 hex>` obtained through an
 independent channel. `install.sh` verifies the size, SHA-256, canonical

@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import importlib.util
+import itertools
 import json
 import os
 from pathlib import Path
@@ -21,8 +22,11 @@ spec.loader.exec_module(bundle)
 
 class ReleaseBundle(unittest.TestCase):
     def test_native_and_minimal_project_complete_catalog(self):
-        for project in ('myscoutee', 'sample-template'):
-            with self.subTest(project=project), tempfile.TemporaryDirectory() as directory:
+        for project, suffix in itertools.product(('myscoutee', 'sample-template'), ('', '-java', '-go', '-rust')):
+            version = '1.6.1' if suffix else '1.0.0'
+            minimum = '1.6.0' if suffix else version
+            catalog_name = f'myscoutee-update{suffix}.json'
+            with self.subTest(project=project, suffix=suffix), tempfile.TemporaryDirectory() as directory:
                 work = Path(directory)
                 source = work / 'source'
                 for relative in ('config/packaging/release/update-compatibility-policy.json',
@@ -52,12 +56,12 @@ class ReleaseBundle(unittest.TestCase):
                 package = work / 'package'
                 (package / 'DEBIAN').mkdir(parents=True)
                 (package / 'DEBIAN/control').write_text(
-                    f'Package: {project}\nVersion: 1.0.0\nArchitecture: amd64\n'
+                    f'Package: {project}\nVersion: {version}{suffix}\nArchitecture: amd64\n'
                     'Maintainer: Test <test@example.invalid>\nDescription: Signing fixture\n')
                 marker = package / f'opt/{project}/packaging/VERSION'
                 marker.parent.mkdir(parents=True)
-                marker.write_text('1.0.0\n')
-                deb = output / f'{project}_1.0.0_amd64.deb'
+                marker.write_text(version + '\n')
+                deb = output / f'{project}_{version}{suffix}_amd64.deb'
                 client = work / 'client'
                 client.mkdir()
                 for name in ('README.md', 'install.env.example', 'install.sh', 'purge.sh',
@@ -70,14 +74,14 @@ class ReleaseBundle(unittest.TestCase):
                     shutil.copyfile(origin, client / name)
                 for name in ('verify-release.sh', 'client-project.sh'):
                     shutil.copyfile(source / dependency / 'client-tools' / name, client / name)
-                (client / 'VERSION').write_text('1.0.0\n')
-                archive = output / f'{project}-client-tools_1.0.0.tar.gz'
+                (client / 'VERSION').write_text(version + '\n')
+                archive = output / f'{project}-client-tools_{version}.tar.gz'
                 with tarfile.open(archive, 'w:gz') as stream:
                     stream.add(client, arcname='.')
                 key = work / 'test-private.pem'
                 subprocess.run(['openssl', 'genpkey', '-algorithm', 'Ed25519', '-out', key], check=True)
                 key.chmod(0o600)
-                args = (deb, archive, key, 'v1.0.0', '1.0.0', '1.0.0', 'example/' + project, 'stable', source)
+                args = (deb, archive, key, 'v' + version, minimum, version, 'example/' + project, 'stable', source)
                 embedded = package / 'usr/share' / project / archive.name
                 embedded.parent.mkdir(parents=True)
                 build = ['dpkg-deb', '--root-owner-group', '--build', package, deb]
@@ -94,16 +98,16 @@ class ReleaseBundle(unittest.TestCase):
                 self.assertTrue(record['artifactSignaturesVerified'])
                 self.assertTrue(record['updateManifestSignatureVerified'])
                 self.assertCountEqual(record['upload'], [
-                    deb.name, deb.name + '.sha256', f'{project}-release_1.0.0.json',
-                    'myscoutee-update.json', 'release-public.pem'])
+                    deb.name, deb.name + '.sha256', f'{project}-release_{version}{suffix}.json',
+                    catalog_name, 'release-public.pem'])
                 self.assertTrue((output / (archive.name + '.sha256')).is_file())
                 self.assertTrue(all((output / name).is_file() for name in record['upload']))
                 self.assertFalse(any('private' in name for name in record['upload']))
-                envelope = json.loads((output / 'myscoutee-update.json').read_text())
+                envelope = json.loads((output / catalog_name).read_text())
                 catalog = json.loads(base64.b64decode(envelope['manifestBase64'], validate=True))
                 self.assertEqual(catalog['artifact_sha256'], 'sha256:' + hashlib.sha256(deb.read_bytes()).hexdigest())
                 self.assertEqual(catalog['artifact_size_bytes'], deb.stat().st_size)
-                self.assertEqual(catalog['artifact_url'], f'https://github.com/example/{project}/releases/download/v1.0.0/{deb.name}')
+                self.assertEqual(catalog['artifact_url'], f'https://github.com/example/{project}/releases/download/v{version}/{deb.name}')
                 self.assertFalse(catalog['backup_required'])
                 before = {name: (output / name).read_bytes() for name in record['upload']}
                 with self.assertRaisesRegex(ValueError, 'already exists'):
