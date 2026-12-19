@@ -85,14 +85,11 @@ dpkg --compare-versions "${candidate_version}" gt "${oldest_version}" || {
   echo "Candidate version must be newer than the oldest-supported version." >&2
   exit 1
 }
-[[ "${candidate_version}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(~qa\.[1-9][0-9]*)?$ ]] || {
-  echo "Candidate package version must be a SemVer core or QA prerelease." >&2
-  exit 1
-}
-
-candidate_version="${candidate_version//\~/-}"
-oldest_version="${oldest_version//\~/-}"
-inventory="$(jq -c --arg version "$candidate_version" '.images | map(. + {reference:(.repository + ":" + $version + "-" + .tagSuffix)})' "$RELEASE_PROJECT_POLICY")"
+release_project_parse_deb "$oldest_version" || exit 1
+oldest_version="$RELEASE_PRODUCT_VERSION"
+release_project_parse_deb "$candidate_version" || exit 1
+candidate_version="$RELEASE_PRODUCT_VERSION"
+inventory="$(release_project_images "$candidate_version")"
 expected_registry_image="$(jq -er --arg service "$registry_service" '.[] | select(.service == $service) | .reference' <<< "$inventory")"
 [[ "${REGISTRY_IMAGE}" == "${expected_registry_image}" ]] || {
   echo "Registry image must use the candidate-derived tag ${expected_registry_image}." >&2

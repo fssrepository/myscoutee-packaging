@@ -23,6 +23,16 @@ if not java.is_dir():
     raise SystemExit(f'Missing Java sources at {java}. Initialize the application checkout before rendering routes.')
 renderer['JAVA'] = java
 rendered = renderer['inventory']()
+# The nginx parser sees the product checkout. Base controllers arrive through
+# Maven, so include their public paths for the domains used by this product.
+domains = root / 'server/app/java/gradle/base-domains.json'
+if domains.is_file():
+    shared = json.loads((Path(__file__).resolve().parent.parent / 'lib/base-public-routes.json').read_text())
+    header, *rows = rendered.splitlines()
+    routes = {json.loads(row.removesuffix(' 1;')) for row in rows}
+    for domain in json.loads(domains.read_text()):
+        routes.update(shared.get(domain, []))
+    rendered = header + '\n' + ''.join(json.dumps(route) + ' 1;\n' for route in sorted(routes))
 output = renderer['OUTPUT']
 if args.check:
     if output.read_text() != rendered:

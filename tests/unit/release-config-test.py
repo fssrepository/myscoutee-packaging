@@ -66,6 +66,33 @@ class ReleaseConfiguration(unittest.TestCase):
         self.assertEqual(read('1.5.1,1.5.2-qa.1').stdout, '1.5.1,1.5.2-qa.1\n')
         self.assertNotEqual(read('1.5.*').returncode, 0)
 
+    def test_debian_version_selects_only_the_server_image_variant(self):
+        for name, product in json.loads((ROOT / 'tests/fixtures/debian-products.json').read_text()).items():
+            with self.subTest(product=name):
+                policy = self.config.parent / 'release-project.json'
+                policy.write_text(json.dumps({'schemaVersion': 1, **product['release']}))
+                policy.chmod(0o644)
+                subprocess.run(['bash', '-euc', """
+                    source "$1"
+                    release_project_load "$2" "$(id -u)"
+                    release_project_parse_deb 1.5.2
+                    [[ -z "$(release_project_suffix 1.5.2)" ]]
+                    for invalid in 1.5.2-go 1.6.0 1.6.0-other; do
+                        if release_project_parse_deb "$invalid"; then exit 1; fi
+                    done
+                    for lang in java go rust; do
+                        release_project_parse_deb "1.6.0~qa.1-$lang"
+                        [[ "$RELEASE_PRODUCT_VERSION" == 1.6.0-qa.1 ]]
+                        release_project_parse_deb "1.6.0-$lang"
+                        [[ "$RELEASE_PRODUCT_VERSION" == 1.6.0 ]]
+                        release_project_images "$RELEASE_PRODUCT_VERSION" | jq -e --arg lang "$lang" '
+                            any(.service == "server") and all(.[];
+                            .reference == (.repository + ":1.6.0" +
+                                (if .service == "server" then "-" + $lang else "" end) + "-" + .tagSuffix))
+                        ' >/dev/null
+                    done
+                """, '_', ROOT / 'release/lib/release-project.sh', self.config.parent], check=True)
+
     def test_malformed_settings_fail(self):
         (self.config / 'settings.json').write_text('{"schemaVersion": 2}')
         result = subprocess.run(['bash', '-c', 'source "$1"; release_config_load "$2"',

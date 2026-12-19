@@ -205,7 +205,7 @@ check_i18n_bundle() {
 
   body="$(
     docker exec "$BACKEND_CONTAINER" sh -lc \
-      "wget -qO- 'http://localhost:8080/i18n/bundle?lang=hu'"
+      "wget -qO- 'http://127.0.0.1:8080/i18n/bundle?lang=hu'"
   )"
   [[ "${body}" == *'"lang":"hu"'* && "${body}" == *'"data":{'* ]] \
     || fail "internal Hungarian i18n bundle smoke failed"
@@ -260,7 +260,7 @@ esac
 [[ "${TIMEOUT_SECONDS}" =~ ^[1-9][0-9]{0,3}$ ]] \
   || fail "timeout must be an integer between 1 and 9999 seconds"
 if [[ -n "${EXPECTED_VERSION}" ]]; then
-  [[ "${EXPECTED_VERSION}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)([-~]qa\.[1-9][0-9]*)?$ ]] \
+  [[ "${EXPECTED_VERSION}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)([-~]qa\.[1-9][0-9]*)?(-(java|go|rust))?$ ]] \
     || fail "expected version must be a SemVer core or QA prerelease"
 fi
 [[ "${COMPOSE_PROJECT}" =~ ^[a-zA-Z0-9_.-]+$ ]] \

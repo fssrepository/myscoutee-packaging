@@ -27,12 +27,18 @@ if [[ ! "${ARCHITECTURE}" =~ ^[a-z0-9][a-z0-9-]{0,31}$ ]]; then
   exit 1
 fi
 export MYSCOUTEE_VERSION="${VERSION}"
+SERVER_LANGUAGE="$(release_backend_language "$SERVER_DIR")"
+export SERVER_LANGUAGE
 source "${SCRIPT_DIR}/../lib/release-project.sh"
 release_project_load "${REPO_ROOT}/config/packaging" "$(id -u)" || {
   echo 'Invalid release project policy.' >&2; exit 1;
 }
+RELEASE_PROJECT_LANGUAGE="$SERVER_LANGUAGE"
 release_project_export_images "${VERSION}" true
-PACKAGE_NAME="${RELEASE_PROJECT_NAME}_${VERSION}_${ARCHITECTURE}"
+variant="$(release_project_suffix "$VERSION")"
+DEBIAN_VERSION="${DEBIAN_VERSION}${variant}"
+dpkg --validate-version "$DEBIAN_VERSION"
+PACKAGE_NAME="${RELEASE_PROJECT_NAME}_${VERSION}${variant}_${ARCHITECTURE}"
 DEB_PATH="${DIST_DIR}/${PACKAGE_NAME}.deb"
 DEB_PARTIAL_PATH="${DIST_DIR}/${PACKAGE_NAME}.partial.deb"
 CLIENT_TOOLS_ARCHIVE="${DIST_DIR}/${RELEASE_PROJECT_NAME}-client-tools_${VERSION}.tar.gz"
@@ -57,7 +63,9 @@ python3 "${SCRIPT_DIR}/render-debian.py" \
   "${REPO_ROOT}/packaging" "${STAGING_DIR}/DEBIAN" --hook all \
   --version "${DEBIAN_VERSION}" --architecture "${ARCHITECTURE}"
 
-sed 's/docker-compose.production-replicaset.yml/docker-compose.replicaset.yml/g' \
+# Keep Compose's fallback on the variant bundled in this package, even without the installed env file.
+sed -e 's/docker-compose.production-replicaset.yml/docker-compose.replicaset.yml/g' \
+  -e 's|\${MYSCOUTEE_PRODUCTION_IMAGE:-[^}]*}|\${MYSCOUTEE_PRODUCTION_IMAGE:-'"$MYSCOUTEE_PRODUCTION_IMAGE"'}|' \
   "${REPO_ROOT}/config/packaging/compose/docker-compose.production.yml" > "${STAGING_DIR}${RELEASE_PROJECT_ROOT}/server/docker-compose-prod.yml"
 chmod 0644 "${STAGING_DIR}${RELEASE_PROJECT_ROOT}/server/docker-compose-prod.yml"
 install -m 0644 "${REPO_ROOT}/config/packaging/compose/docker-compose.production-replicaset.yml" "${STAGING_DIR}${RELEASE_PROJECT_ROOT}/server/docker-compose.replicaset.yml"
@@ -198,7 +206,13 @@ done < <(jq -r '.[]' "$runtime_manifest")
 install -d "${STAGING_DIR}${RELEASE_PROJECT_ROOT}/packaging/scripts"
 python3 "${SCRIPT_DIR}/stage-runtime.py" "${REPO_ROOT}" "${REPO_ROOT}/build/scripts"
 python3 "${SCRIPT_DIR}/stage-runtime.py" "${REPO_ROOT}" "${STAGING_DIR}${RELEASE_PROJECT_ROOT}/packaging/scripts"
-install -m 0644 "$RELEASE_PROJECT_POLICY" "${STAGING_DIR}${RELEASE_PROJECT_ROOT}/packaging/scripts/release-project.json"
+installed_policy="${STAGING_DIR}${RELEASE_PROJECT_ROOT}/packaging/scripts/release-project.json"
+if [[ -n "$variant" ]]; then
+  jq --arg language "$SERVER_LANGUAGE" '.serverLanguage = $language' "$RELEASE_PROJECT_POLICY" > "$installed_policy"
+  chmod 0644 "$installed_policy"
+else
+  install -m 0644 "$RELEASE_PROJECT_POLICY" "$installed_policy"
+fi
 cp -a "${REPO_ROOT}/config/packaging/migrations" "${STAGING_DIR}${RELEASE_PROJECT_ROOT}/packaging/"
 if jq -e '.partialData.mediaManifest != null' <<< "$RELEASE_SETTINGS" >/dev/null; then
 # The host migration must have its replacement bytes before Mongo references

@@ -121,7 +121,7 @@ PYENV
 }
 current_setting="$(env_setting read)"
 version="$(dpkg-query -W -f='${Version}' "$RELEASE_PROJECT_NAME")"
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(~qa\.[0-9]+)?$ ]] || fail 'Installed MyScoutee package version is invalid.'
+release_project_parse_deb "$version" || fail 'Installed MyScoutee package version is invalid.'
 docker compose version >/dev/null
 inspect() { docker inspect "$container" | jq -er "$1"; }
 current_id="$(inspect '.[0].Image')"
@@ -212,7 +212,7 @@ if [[ -f "$state" ]]; then
     # A normal DEB upgrade replaces images/settings but retains these operational
     # receipts. Keep its completed history in previous-operation.json below;
     # this install must roll back to the current package, not the old patch.
-    [[ "$old_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(~qa\.[0-9]+)?$ \
+    [[ "$old_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(~qa\.[0-9]+)?(-(java|go|rust))?$ \
       && "$(jq -er '.project' "$state")" == "$project" ]] || fail 'Previous partial update belongs to another deployment.'
     dpkg --compare-versions "$old_version" lt "$version" || fail 'Previous partial update belongs to a newer package.'
     printf 'Completed partial update belongs to an older package; retaining history and using the current healthy image as rollback baseline.\n'
@@ -246,12 +246,15 @@ candidate_labels="$(docker image inspect "$target_id" | jq -er '.[0].Config.Labe
 [[ "$(jq -er '."io.myscoutee.service"' <<< "$candidate_labels")" == "$label_service" ]] || fail 'Image belongs to another service.'
 image_version="$(jq -er '."io.myscoutee.package-version"' <<< "$candidate_labels")"
 [[ "$image_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-qa\.[0-9]+)?$ ]] || fail 'Invalid image release version.'
-if [[ "$image_version" != "${version/\~/-}" ]]; then
+if [[ "$label_service" == server && -n "$(release_project_suffix "$RELEASE_PRODUCT_VERSION")" ]]; then
+  [[ "$(jq -er '."io.myscoutee.server-language"' <<< "$candidate_labels")" == "$RELEASE_PROJECT_LANGUAGE" ]] || fail 'Server image belongs to another build language.'
+fi
+if [[ "$image_version" != "$RELEASE_PRODUCT_VERSION" ]]; then
   # Cross-version image updates require the publisher to explicitly qualify
   # the installed host package. This does not run migrations or replace DEB files.
   compatible_versions="$(jq -r '."io.myscoutee.compatible-package-versions" // ""' <<< "$candidate_labels")"
   [[ "$compatible_versions" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-qa\.[0-9]+)?(,[0-9]+\.[0-9]+\.[0-9]+(-qa\.[0-9]+)?)*$ ]] || fail 'Image is for a different package version without explicit compatibility.'
-  [[ ",$compatible_versions," == *",${version/\~/-},"* ]] || fail 'Installed package is not in the image compatibility list.'
+  [[ ",$compatible_versions," == *",${RELEASE_PRODUCT_VERSION},"* ]] || fail 'Installed package is not in the image compatibility list.'
 fi
 if [[ -n "$frontend_version_file" ]]; then
   probe_container="$(docker create --entrypoint /bin/true "$target_id")"

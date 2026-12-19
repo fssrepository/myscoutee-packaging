@@ -564,13 +564,18 @@ verify_and_cache_artifact() {
 
 # Display/signature versions use SemVer; dpkg orders prereleases with '~'.
 debian_version() {
-  printf '%s' "${1/-/\~}"
+  local suffix
+  suffix="$(release_project_suffix "$1")" || return 1
+  printf '%s%s' "${1/-/\~}" "$suffix"
 }
 
 installed_version() {
   local version
   version="$(dpkg-query -W -f='${Version}' "${PACKAGE_NAME}" 2>/dev/null || true)"
-  printf '%s' "${version/\~/-}"
+  local language="$RELEASE_PROJECT_LANGUAGE"
+  release_project_parse_deb "$version" || return 1
+  [[ "$language" == "$RELEASE_PROJECT_LANGUAGE" ]] || return 1
+  printf '%s' "$RELEASE_PRODUCT_VERSION"
 }
 
 # Only fixed installer milestones affect progress; arbitrary log lines stay logs.

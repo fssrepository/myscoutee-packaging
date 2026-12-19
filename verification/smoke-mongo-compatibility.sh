@@ -209,7 +209,7 @@ internal_get() {
       ;;
   esac
   docker exec "$BACKEND_CONTAINER" \
-    wget -qO- "http://localhost:8080${internal_path}"
+    wget -qO- "http://127.0.0.1:8080${internal_path}"
 }
 
 check_http_or_internal() {

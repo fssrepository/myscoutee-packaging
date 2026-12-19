@@ -28,6 +28,7 @@ source "${SCRIPT_DIR}/../lib/release-project.sh"
 release_project_load "${REPO_ROOT}/config/packaging" "$(id -u)" || {
   echo 'Invalid release project policy.' >&2; exit 1;
 }
+RELEASE_PROJECT_LANGUAGE="$SERVER_LANGUAGE"
 release_project_export_images "${VERSION}" false
 export MYSCOUTEE_API_UID="$RELEASE_PROJECT_UID" MYSCOUTEE_API_GID="$RELEASE_PROJECT_GID"
 
@@ -43,7 +44,7 @@ if [[ "${BUILD_FRONTEND}" == "true" ]]; then
 fi
 
 if [[ "${BUILD_BACKEND}" == "true" ]]; then
-  (cd "${SERVER_DIR}/app/${SERVER_LANGUAGE}" && ./gradlew "$(release_config_value .build.backendTask)")
+  release_build_backend "$SERVER_DIR"
 fi
 
 if [[ "${BUILD_IMAGES}" == "true" ]]; then

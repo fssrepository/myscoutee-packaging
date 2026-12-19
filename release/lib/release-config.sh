@@ -22,10 +22,30 @@ release_backend_language() {
     language="$(sed -n 's/^SERVER_LANGUAGE=//p' "$1/.env" | head -n 1)"
   fi
   case "${language:-java}" in
-    java) printf '%s\n' java ;;
-    *) echo "Unsupported SERVER_LANGUAGE=$language. Available: java." >&2; return 2 ;;
+    java|go|rust) printf '%s\n' "${language:-java}" ;;
+    *) echo "Unsupported SERVER_LANGUAGE=$language. Available: java, go, rust." >&2; return 2 ;;
   esac
 }
+
+release_build_backend() (
+  local language
+  language="$(release_backend_language "$1")" || return
+  cd -- "$1" || return
+  case "$language" in
+    java)
+      cd -- app/java || return
+      ./gradlew "$(release_config_value .build.backendTask)"
+      ;;
+    go|rust)
+      # Build the pinned server submodule with the same isolated inputs as Compose.
+      docker buildx build --target artifact \
+        --build-arg "SERVER_LANGUAGE=$language" \
+        --build-context "server-base=../../myscoutee-base/server/$language" \
+        --file docker/images/server/native/e2e/Dockerfile \
+        --output "type=local,dest=app/$language/build/libs" .
+      ;;
+  esac
+)
 
 release_frontend_directory() {
   local project="$1" path=frontend

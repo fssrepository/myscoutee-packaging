@@ -13,19 +13,23 @@ if [ ! -f "${PACKAGE_SCRIPT}" ]; then
 fi
 
 echo "Building MyScoutee Debian package and Operator helper bundle..."
-bash "${PACKAGE_SCRIPT}" "$@"
+log="$(mktemp)"
+trap 'rm -f -- "$log"' EXIT
+bash "${PACKAGE_SCRIPT}" "$@" > "$log" || { cat "$log" >&2; exit 1; }
+cat "$log"
 
 project_name="$(jq -er .packageName "${REPO_ROOT}/config/packaging/release-project.json")"
-latest_deb="$(find "${DIST_DIR}" -maxdepth 1 -type f -name "${project_name}_*_*.deb" -printf '%T@ %p\n' 2>/dev/null \
-  | sort -nr \
-  | awk 'NR == 1 { print $2 }')"
+latest_deb="$(tail -n 1 "$log")"
 
-if [ -z "${latest_deb}" ]; then
+if [ ! -f "${latest_deb}" ]; then
   echo "Debian package was not found under ${DIST_DIR}." >&2
   exit 1
 fi
 
 package_version="$(dpkg-deb -f "${latest_deb}" Version | tr '~' '-')"
+case "$package_version" in
+  *-java|*-go|*-rust) package_version="${package_version%-*}" ;;
+esac
 client_tools="${DIST_DIR}/${project_name}-client-tools_${package_version}.tar.gz"
 if [ ! -f "${client_tools}" ]; then
   echo "Operator helper bundle was not found: ${client_tools}" >&2

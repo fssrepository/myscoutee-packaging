@@ -191,11 +191,16 @@ for pattern in \
 done
 
 grep -Eq '^[[:space:]]+context: app/\$\{SERVER_LANGUAGE:-java\}/build/libs$' "${PRODUCTION_COMPOSE}" \
-  || fail "production API build context is not restricted to the compiled JAR directory"
+  || fail "production API build context is not restricted to the compiled artifact directory"
 grep -Eq '^[[:space:]]+dockerfile: \.\./\.\./\.\./\.\./docker/images/server/\$\{SERVER_LANGUAGE:-java\}/prod/Dockerfile$' "${PRODUCTION_COMPOSE}" \
-  || fail "production API Dockerfile is not resolved from the restricted JAR context"
-grep -Fqx 'COPY --chown=myscoutee:myscoutee myscoutee-server-${MYSCOUTEE_VERSION}.jar /app/spring-boot-application.jar' "${PRODUCTION_API_DOCKERFILE}" \
+  || fail "production API Dockerfile is not resolved from the restricted artifact context"
+grep -Fqx 'COPY --chown=myscoutee:myscoutee myscoutee-server-${MYSCOUTEE_VERSION}-java.jar /app/spring-boot-application.jar' "${PRODUCTION_API_DOCKERFILE}" \
   || fail "production API image does not select the exact release JAR from the restricted build context"
+for language in go rust; do
+  grep -Fqx 'COPY --chmod=0555 server /usr/local/bin/myscoutee-server' \
+    "${REPO_ROOT}/server/docker/images/server/${language}/prod/Dockerfile" \
+    || fail "production $language image does not select the compiled server"
+done
 
 for pattern in \
   'conf/nginx/keys/' \

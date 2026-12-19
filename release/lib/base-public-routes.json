@@ -1,0 +1,25 @@
+{
+  "accounts": [
+    "/api/auth/facebook/data-deletion",
+    "/api/auth/facebook/data-deletion/status"
+  ],
+  "email": [
+    "/api/operator/email-configuration",
+    "/api/public/email/unsubscribe",
+    "/api/public/email/unsubscribe/status"
+  ],
+  "media": [
+    "/api/media/audio",
+    "/api/media/documents",
+    "/api/media/images",
+    "/api/media/images/import",
+    "/api/media/private",
+    "/api/media/public"
+  ],
+  "notifications": [
+    "/api/notifications",
+    "/api/notifications/preferences",
+    "/api/notifications/sync",
+    "~^/api/notifications/[^/]+/read$"
+  ]
+}

@@ -185,12 +185,12 @@ case "${ARTIFACT_BASENAME}" in
     PACKAGE_ARCHITECTURE="$(dpkg-deb -f "${ARTIFACT_PATH}" Architecture)"
     [[ "${PACKAGE_NAME}" == "${RELEASE_PROJECT_NAME}" ]] \
       || fail "Debian artifact package name is not ${RELEASE_PROJECT_NAME}"
-    [[ "${PACKAGE_VERSION}" == "${RELEASE_VERSION/-/\~}" ]] \
+    release_project_parse_deb "$PACKAGE_VERSION" && [[ "$RELEASE_PRODUCT_VERSION" == "$RELEASE_VERSION" ]] \
       || fail "Debian artifact version does not match the release manifest"
     [[ "${PACKAGE_ARCHITECTURE}" =~ ^[a-z0-9][a-z0-9-]{0,31}$ ]] \
       || fail "Debian artifact architecture is invalid"
     [[ "${DEBIAN_FILENAME}" == \
-      "${RELEASE_PROJECT_NAME}_${RELEASE_VERSION}_${PACKAGE_ARCHITECTURE}.deb" ]] \
+      "${RELEASE_PROJECT_NAME}_${PACKAGE_VERSION/\~/-}_${PACKAGE_ARCHITECTURE}.deb" ]] \
       || fail "release manifest has a non-canonical Debian filename"
     ;;
   "${CLIENT_TOOLS_FILENAME}")

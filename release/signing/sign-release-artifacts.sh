@@ -140,16 +140,15 @@ deb_architecture="$(dpkg-deb -f "${DEB_PATH}" Architecture 2>/dev/null)" \
 
 [[ "${deb_package}" == "${RELEASE_PROJECT_NAME}" ]] \
   || fail "The Debian Package field must be ${RELEASE_PROJECT_NAME}."
-[[ "${deb_version}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(~qa\.(0|[1-9][0-9]*))?$ ]] \
-  || fail "The Debian Version must be a SemVer core or <core>~qa.<number>."
+release_project_parse_deb "$deb_version" || fail "Invalid Debian version or server variant."
 dpkg --validate-version "${deb_version}" >/dev/null 2>&1 \
   || fail "The Debian Version is invalid."
-release_version="${deb_version/\~/-}"
+release_version="$RELEASE_PRODUCT_VERSION"
 [[ "${deb_architecture}" =~ ^[a-z0-9][a-z0-9-]{0,31}$ ]] \
   || fail "The Debian Architecture field is invalid."
 
 deb_filename="$(basename -- "${DEB_PATH}")"
-expected_deb_filename="${RELEASE_PROJECT_NAME}_${release_version}_${deb_architecture}.deb"
+expected_deb_filename="${RELEASE_PROJECT_NAME}_${deb_version/\~/-}_${deb_architecture}.deb"
 [[ "${deb_filename}" == "${expected_deb_filename}" ]] \
   || fail "The Debian filename must be ${expected_deb_filename}."
 

@@ -142,9 +142,7 @@ PACKAGE_NAME="$(dpkg-deb -f "$DEB_PATH" Package)"
 PACKAGE_VERSION="$(dpkg-deb -f "$DEB_PATH" Version)"
 [ "$PACKAGE_NAME" = "$RELEASE_PROJECT_NAME" ] \
   || fail "expected package ${RELEASE_PROJECT_NAME}, got ${PACKAGE_NAME:-missing}"
-printf '%s\n' "$PACKAGE_VERSION" \
-  | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(~qa\.[1-9][0-9]*)?$' \
-  || fail "package version must be a SemVer core or QA prerelease"
+release_project_parse_deb "$PACKAGE_VERSION" || fail "invalid Debian version or server variant"
 dpkg --validate-version "$PACKAGE_VERSION" >/dev/null 2>&1 \
   || fail "invalid Debian package version: ${PACKAGE_VERSION}"
 
@@ -254,9 +252,9 @@ if [ -n "$VERIFY_DEPLOYMENT_URL" ]; then
   echo "Run the separate external deployment verification from this client:"
   if [ -n "$DEPLOYMENT_VERIFIER" ]; then
     if [ -n "${MYSCOUTEE_PACKAGING_PROJECT_ROOT:-}" ]; then
-      echo "  npm --prefix \"${MYSCOUTEE_PACKAGING_PROJECT_ROOT}/config/packaging\" run verify -- --url ${VERIFY_DEPLOYMENT_URL} --expected-version ${PACKAGE_VERSION}"
+      echo "  npm --prefix \"${MYSCOUTEE_PACKAGING_PROJECT_ROOT}/config/packaging\" run verify -- --url ${VERIFY_DEPLOYMENT_URL} --expected-version ${RELEASE_PRODUCT_VERSION}"
     else
-      echo "  node \"${DEPLOYMENT_VERIFIER}\" --url ${VERIFY_DEPLOYMENT_URL} --expected-version ${PACKAGE_VERSION}"
+      echo "  node \"${DEPLOYMENT_VERIFIER}\" --url ${VERIFY_DEPLOYMENT_URL} --expected-version ${RELEASE_PRODUCT_VERSION}"
     fi
   else
     echo "  deployment verifier missing; expected verify-deployment/run.mjs beside the client tools"

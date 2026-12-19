@@ -53,7 +53,7 @@ def image_files(container, path):
                 for entry in stream if entry.isfile()}
 
 
-def audit_images(installed):
+def audit_images(installed, language, variant):
     manifest = json.loads((installed / 'packaging/IMAGE-MANIFEST.json').read_text())
     nginx_error_page = None
     nginx_shared_scripts = {}
@@ -73,7 +73,13 @@ def audit_images(installed):
                 expected_frontend = {'50x.html': nginx_error_page, **files(frontend / 'prod')}
                 equal_files(expected_frontend, image_files(container, '/usr/share/nginx/html/.'), 'production frontend assets and unchanged base error page')
                 nginx = ROOT / 'config/nginx'
-                pairs = {'nginx.conf': '/etc/nginx/nginx.conf',
+                # The production Dockerfile pins the stable container DNS name for partial updates.
+                policy = json.loads((ROOT / 'config/packaging/release-project.json').read_text())
+                server, = (image['container'] for image in policy['images'] if image['service'] == 'server')
+                upstream = f'server {server}:8080 resolve;'.encode()
+                expected = (nginx / 'nginx.conf').read_bytes().replace(b'server server:8080 resolve;', upstream)
+                assert upstream in expected and list(image_files(container, '/etc/nginx/nginx.conf').values()) == [expected]
+                pairs = {'http/public-routes.map': '/etc/nginx/public-routes.map',
                          'http/spring.conf': '/etc/nginx/myscoutee-templates/spring.conf',
                          'stream/mongodb.conf': '/etc/nginx/stream_conf.d/mongodb.conf'}
                 for path in ['runtime-status.conf', 'update-status.prod.conf', 'http-transport-policy.prod.conf', 'https-response-policy.prod.conf']:
@@ -93,14 +99,26 @@ def audit_images(installed):
                 identity = json.loads((ROOT / 'config/packaging/release-project.json').read_text())['runtimeIdentity']
                 actual_user = run('docker', 'image', 'inspect', '--format', '{{.Config.User}}', row['imageId']).decode().strip()
                 assert actual_user == f"{identity['uid']}:{identity['gid']}", 'API image and host runtime ownership disagree'
-                jar = next(iter(image_files(container, '/app/spring-boot-application.jar').values()))
                 name = json.loads((ROOT / 'config/packaging/release-project.json').read_text())['packageName']
-                expected = ROOT / ('server/app/java/build/libs/' + name + '-server-' + manifest['releaseVersion'] + '.jar')
-                assert digest(jar) == digest(expected.read_bytes()), 'API image has a stale JAR'
-                with zipfile.ZipFile(io.BytesIO(jar)) as archive:
-                    for name, content in files(ROOT / 'server/app/java/src/main/resources').items():
-                        assert archive.read('BOOT-INF/classes/' + name) == content, 'JAR resource: ' + name
-                print('PASS: exact built JAR and all source classpath resources (including DEV/PROD configuration)')
+                version = manifest['releaseVersion']
+                assert row['reference'].endswith(f':{version}{variant}-prod'), 'server variant mismatch'
+                if language == 'java':
+                    jar = next(iter(image_files(container, '/app/spring-boot-application.jar').values()))
+                    expected = ROOT / f'server/app/java/build/libs/{name}-server-{version}{variant}.jar'
+                    assert digest(jar) == digest(expected.read_bytes()), 'API image has a stale JAR'
+                    with zipfile.ZipFile(io.BytesIO(jar)) as archive:
+                        for name, content in files(ROOT / 'server/app/java/src/main/resources').items():
+                            entry = name if name.startswith('META-INF/') else 'BOOT-INF/classes/' + name
+                            assert archive.read(entry) == content, 'JAR resource: ' + name
+                    print('PASS: exact built JAR and all source classpath resources (including DEV/PROD configuration)')
+                else:
+                    path = '/usr/local/bin/myscoutee-server'
+                    entrypoint = json.loads(run('docker', 'image', 'inspect', '--format', '{{json .Config.Entrypoint}}', row['imageId']))
+                    assert entrypoint == [path], 'server does not start directly'
+                    executable, = image_files(container, path).values()
+                    expected = ROOT / f'server/app/{language}/build/libs/server'
+                    assert digest(executable) == digest(expected.read_bytes()), 'API image has a stale executable'
+                    print(f'PASS: exact built {language} executable')
             else:
                 entrypoint = json.loads(run('docker', 'image', 'inspect', '--format', '{{json .Config.Entrypoint}}', row['imageId']))
                 if entrypoint and entrypoint[0].startswith('/'):
@@ -182,7 +200,12 @@ def audit_environments():
             mongo = services['mongodb']['environment']
             assert mongo['MONGO_SEED_DIRECTORY'] == 'e2e_db'
             assert environment['MONGODB_DATABASE'] == environment['MONGODB_DEMO_DATABASE'] == mongo['MONGO_E2E_DATABASE']
-            assert all(volume['type'] != 'bind' for service in services.values() for volume in service.get('volumes', [])), 'E2E contains host/source bind mounts'
+            # Both products mount only nginx's operator blocklist from the checkout.
+            binds = [(name, Path(volume['source']), volume['target'], volume.get('read_only'))
+                     for name, service in services.items() for volume in service.get('volumes', [])
+                     if volume['type'] == 'bind']
+            assert binds == [('nginx', ROOT / 'config/nginx/operator', '/etc/nginx/myscoutee-operator', True)], \
+                'unexpected E2E host/source bind mounts'
         for name, service in services.items():
             assert all(volume.get('target') != '/etc/timezone' for volume in service.get('volumes', [])), \
                 mode + ': host /etc/timezone is not a portable file mount; use TZ and /etc/localtime'
@@ -208,7 +231,7 @@ def audit_environments():
         dockerfile = (ROOT / f'server/docker/images/server/java/{mode}/Dockerfile').read_text()
         assert 'ARG MYSCOUTEE_VERSION=' in dockerfile, mode
         if mode == 'prod':
-            assert re.search(r'^COPY (?:--chown=\S+ )?myscoutee(?:-template)?-server-\$\{MYSCOUTEE_VERSION\}\.jar ', dockerfile, re.M), 'production selects an ambiguous JAR'
+            assert re.search(r'^COPY (?:--chown=\S+ )?myscoutee(?:-template)?-server-\$\{MYSCOUTEE_VERSION\}-java\.jar ', dockerfile, re.M), 'production selects an ambiguous JAR'
         else:
             assert 'ENV MYSCOUTEE_VERSION=${MYSCOUTEE_VERSION}' in dockerfile, 'E2E Gradle build ignores version'
     print('PASS: DEV/PROD email credentials and exact production/E2E build version')
@@ -320,6 +343,16 @@ def main():
     project = json.loads((ROOT / 'config/packaging/release-project.json').read_text())
     package = project['packageName']
     installed = args.stage / 'opt' / package
+    version = (installed / 'packaging/VERSION').read_text().strip()
+    policy = ROOT / 'config/packaging/release-project.json'
+    language, variant = 'java', ''
+    if subprocess.run(['dpkg', '--compare-versions', version.split('-')[0], 'ge', '1.6.0']).returncode == 0:
+        installed_policy = json.loads((installed / 'packaging/scripts/release-project.json').read_text())
+        language = installed_policy['serverLanguage']
+        assert language in ('java', 'go', 'rust') and language == os.environ.get('SERVER_LANGUAGE', language)
+        variant = '-' + language
+    server_image = next(image for image in project['images'] if image['service'] == 'server')
+    server_ref = server_image['repository'] + ':' + version + variant + '-' + server_image['tagSuffix']
     cases = json.loads((ROOT / 'config/packaging/tests/deployment-inputs.json').read_text())
     for name in cases['preflightTests']:
         subprocess.run(['node', str(Path(__file__).resolve().parents[3] / 'bin/packaging.mjs'), '--project-root', str(ROOT), 'test', name], check=True)
@@ -328,16 +361,16 @@ def main():
         expected = host_files('templates') if directory == 'packaging/templates' else files(ROOT / ('config/packaging/migrations' if directory == 'packaging/migrations' else 'build/scripts' if directory == 'packaging/scripts' else directory))
         if directory.endswith('/scripts'):
             expected = {name: body for name, body in expected.items() if '/' not in name and Path(name).suffix in ('.sh', '.py', '.js', '.jq', '.json', '.html')}
-            expected['release-project.json'] = (ROOT / 'config/packaging/release-project.json').read_bytes()
+            expected['release-project.json'] = run('jq', '--arg', 'language', language,
+                '.serverLanguage = $language', policy) if variant else policy.read_bytes()
         if directory.endswith('/templates'):
             name = package + '.env'
-            version = (installed / 'packaging/VERSION').read_text().strip()
             text = re.sub(r'^MYSCOUTEE_VERSION=.*$', lambda _: 'MYSCOUTEE_VERSION=' + version, expected[name].decode(), flags=re.M)
             for image in project['images']:
                 if subprocess.run(['dpkg', '--compare-versions', version.replace('-', '~', 1), 'ge',
                                    image['sinceVersion'].replace('-', '~', 1)]).returncode != 0:
                     continue
-                value = image['repository'] + ':' + version + '-' + image['tagSuffix']
+                value = server_ref if image['service'] == 'server' else image['repository'] + ':' + version + '-' + image['tagSuffix']
                 text = re.sub(r'^' + image['environment'] + '=.*$', lambda _: image['environment'] + '=' + value, text, flags=re.M)
             expected[name] = text.encode()
         equal_files(expected, files(installed / directory), directory)
@@ -355,13 +388,14 @@ def main():
     for source, target in pairs:
         assert (ROOT / source).read_bytes() == (installed / target).read_bytes(), target
     compose = (ROOT / 'config/packaging/compose/docker-compose.production.yml').read_text().replace('docker-compose.production-replicaset.yml', 'docker-compose.replicaset.yml')
+    compose = re.sub(r'\${MYSCOUTEE_PRODUCTION_IMAGE:-[^}]*}', '${MYSCOUTEE_PRODUCTION_IMAGE:-' + server_ref + '}', compose)
     assert (installed / 'server/docker-compose-prod.yml').read_text() == compose
     for name in ['preinst', 'postinst', 'prerm', 'postrm']:
         expected = subprocess.check_output(['python3', str(ROOT / 'config/packaging/node_modules/@fssrepository/myscoutee-packaging/release/build/render-debian.py'), str(ROOT / 'packaging'), '-', '--hook', name])
         assert (args.stage / 'DEBIAN' / name).read_bytes() == expected, name
     print('PASS: installed Compose, replica set, STUN, secret provisioning instructions and package lifecycle scripts')
     if args.images:
-        audit_images(installed)
+        audit_images(installed, language, variant)
     if args.deb:
         audit_deb(args.deb, args.stage)
 

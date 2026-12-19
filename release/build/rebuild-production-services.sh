@@ -65,7 +65,7 @@ Environment:
   MYSCOUTEE_VERSION          Defaults to server/.env MYSCOUTEE_VERSION, then 1.4.0.
   NGINX_BASE_IMAGE           Defaults to myscoutee-nginx:${MYSCOUTEE_VERSION}-base.
   NGINX_PRODUCTION_IMAGE     Defaults to myscoutee-nginx:${MYSCOUTEE_VERSION}-prod.
-  MYSCOUTEE_PRODUCTION_IMAGE Defaults to myscoutee-server:${MYSCOUTEE_VERSION}-prod.
+  MYSCOUTEE_PRODUCTION_IMAGE Defaults to myscoutee-server:${MYSCOUTEE_VERSION}-${SERVER_LANGUAGE}-prod.
   MINIO_PRODUCTION_IMAGE     Defaults to myscoutee-minio:${MYSCOUTEE_VERSION}-prod.
   PAYMENT_SIMULATOR_IMAGE    Defaults to myscoutee-payment-simulator:${MYSCOUTEE_VERSION}-prod.
   MCP_IMAGE                 Defaults to myscoutee-mcp:${MYSCOUTEE_VERSION}-prod.
@@ -135,13 +135,14 @@ VERSION="${VERSION:-$(release_config_value .build.fallbackVersion)}"
 export MYSCOUTEE_VERSION="${VERSION}"
 source "${SCRIPT_DIR}/../lib/release-project.sh"
 release_project_load "${REPO_ROOT}/config/packaging" "$(id -u)"
+RELEASE_PROJECT_LANGUAGE="$SERVER_LANGUAGE"
 while IFS=$'\t' read -r environment reference; do
   printf -v "$environment" '%s' "${!environment:-$reference}"
   export "$environment"
-done < <(jq -r --arg version "$VERSION" --argjson selected "$(release_config_value .build.rebuildImageEnvironments)" '
-  .images[] | select(.environment as $name | $selected | index($name))
-  | [.environment, (.repository + ":" + $version + "-" + .tagSuffix)] | @tsv
-' "$RELEASE_PROJECT_POLICY")
+done < <(release_project_images "$VERSION" | jq -r --argjson selected "$(release_config_value .build.rebuildImageEnvironments)" '
+  .[] | select(.environment as $name | $selected | index($name))
+  | [.environment, .reference] | @tsv
+')
 
 if [[ ! -f "${SERVER_DIR}/docker-compose-prod.yml" ]]; then
   echo "Missing compose file: ${SERVER_DIR}/docker-compose-prod.yml" >&2
@@ -163,8 +164,8 @@ if [[ "${BUILD_FRONTEND}" == "true" ]]; then
 fi
 
 if [[ "${BUILD_BACKEND}" == "true" ]]; then
-  echo "Building backend bootJar."
-  (cd "${SERVER_DIR}/app/${SERVER_LANGUAGE}" && ./gradlew "$(release_config_value .build.backendTask)")
+  echo "Building $SERVER_LANGUAGE server."
+  release_build_backend "$SERVER_DIR"
 fi
 
 if [[ "${BUILD_IMAGES}" == "true" ]]; then

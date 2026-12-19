@@ -14,7 +14,8 @@ release_project_load() {
   jq -e '
     def name: type == "string" and test("^[a-z][a-z0-9-]{1,63}$");
     def version: type == "string" and test("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-qa\\.[1-9][0-9]*)?$");
-    type == "object" and (del(.clientTools, .hostTools) | keys | sort) == ["images","packageName","runtimeIdentity","schemaVersion"]
+    type == "object" and (del(.clientTools, .hostTools, .serverLanguage) | keys | sort) == ["images","packageName","runtimeIdentity","schemaVersion"]
+    and ((has("serverLanguage") | not) or (.serverLanguage == "java" or .serverLanguage == "go" or .serverLanguage == "rust"))
     and (.hostTools == null or (.hostTools | type == "object"
       and (.startupFallbackVersion | version)
       and (.migration.mediaManifest == null or (.migration.mediaManifest | type == "string"
@@ -38,6 +39,8 @@ release_project_load() {
       and (.tagSuffix == "base" or .tagSuffix == "prod")
       and (.sinceVersion | version))
   ' "$policy" >/dev/null || return 1
+  # Installed policy pins the build variant, independent of the caller's environment.
+  RELEASE_PROJECT_LANGUAGE="$(jq -r '.serverLanguage // "java"' "$policy")"
   RELEASE_PROJECT_POLICY="$policy"
   RELEASE_PROJECT_NAME="$(jq -r '.packageName' "$policy")"
   RELEASE_PROJECT_ROOT="/opt/${RELEASE_PROJECT_NAME}"
@@ -45,15 +48,41 @@ release_project_load() {
   RELEASE_PROJECT_GID="$(jq -r '.runtimeIdentity.gid' "$policy")"
 }
 
+# Product versions remain SemVer. Only the server artifact and Debian revision
+# carry the build language. Older packages use their original unqualified tags.
+release_project_suffix() {
+  local version="$1"
+  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-qa\.[0-9]+)?$ ]] || return 1
+  if dpkg --compare-versions "${version%%-*}" ge 1.6.0; then
+    case "$RELEASE_PROJECT_LANGUAGE" in
+      java|go|rust) printf -- '-%s' "$RELEASE_PROJECT_LANGUAGE" ;;
+      *) return 1 ;;
+    esac
+  fi
+}
+
+release_project_parse_deb() {
+  local raw="$1" suffix
+  [[ "$raw" =~ ^((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(~qa\.[1-9][0-9]*)?)(-(java|go|rust))?$ ]] || return 1
+  RELEASE_PRODUCT_VERSION="${BASH_REMATCH[1]/\~/-}"
+  suffix="${BASH_REMATCH[6]}"
+  RELEASE_PROJECT_LANGUAGE="${BASH_REMATCH[7]:-java}"
+  [[ "$suffix" == "$(release_project_suffix "$RELEASE_PRODUCT_VERSION")" ]]
+}
+
 release_project_images() {
-  local version="$1" row since
+  local version="$1" row since suffix
+  suffix="$(release_project_suffix "$version")" || return 1
   local -a rows=()
   [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-qa\.[1-9][0-9]*)?$ ]] || return 1
   mapfile -t rows < <(jq -c '.images[]' "$RELEASE_PROJECT_POLICY")
   for row in "${rows[@]}"; do
     since="$(jq -r '.sinceVersion' <<< "$row")"
     if dpkg --compare-versions "${version/-/\~}" ge "${since/-/\~}"; then
-      jq -c --arg version "$version" '. + {reference: (.repository + ":" + $version + "-" + .tagSuffix)}' <<< "$row"
+      jq -c --arg version "$version" --arg suffix "$suffix" '
+        . + {reference: (.repository + ":" + $version +
+          (if .service == "server" then $suffix else "" end) + "-" + .tagSuffix)}
+      ' <<< "$row"
     fi
   done | jq -s '.'
 }

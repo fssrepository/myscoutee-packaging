@@ -20,7 +20,8 @@ runtime=/var/lib/${RELEASE_PROJECT_NAME}/update/runtime
 [[ -d "$runtime" && ! -L "$runtime" && "$(stat -c %u "$runtime")" == 0 ]] || exit 1
 temporary="$(mktemp "$runtime/.installed-package.XXXXXX")"
 trap 'test ! -f "$temporary" || unlink "$temporary"' EXIT
-jq -n --arg version "${version/\~/-}" --arg sha "sha256:$(sha256sum "$artifact" | cut -d' ' -f1)" \
+release_project_parse_deb "$version" || exit 1
+jq -n --arg version "$RELEASE_PRODUCT_VERSION" --arg sha "sha256:$(sha256sum "$artifact" | cut -d' ' -f1)" \
   '{version:$version,artifactSha256:$sha}' > "$temporary"
 chown "+0:+${RELEASE_PROJECT_GID}" -- "$temporary"
 chmod 0640 "$temporary"

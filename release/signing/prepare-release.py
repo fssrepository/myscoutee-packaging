@@ -32,7 +32,7 @@ def prepare_release(deb, client_tools, key, tag, minimum_version, maximum_versio
             raise ValueError('Inputs must be regular non-symlink files')
     args = SimpleNamespace(deb=deb, client_tools=client_tools, tag=tag,
                            minimum_version=minimum_version, maximum_version=maximum_version)
-    version = run('dpkg-deb', '-f', deb, 'Version').replace('~', '-')
+    version = re.sub(r'-(java|go|rust)$', '', run('dpkg-deb', '-f', deb, 'Version')).replace('~', '-')
     if tag != 'v' + version or (channel == 'stable' and '-qa.' in version):
         raise ValueError('Tag/channel must match the actual Debian version')
     project_policy = project_root / 'config/packaging/release-project.json'
@@ -74,7 +74,7 @@ def prepare_release(deb, client_tools, key, tag, minimum_version, maximum_versio
         '--manifest', source, '--output', output / 'myscoutee-update.json')
     fingerprint = 'sha256:' + hashlib.sha256(public_der).hexdigest()
     for path in (args.deb.resolve(), args.client_tools.resolve()):
-        run('node', project_root / 'config/packaging/node_modules/@fssrepository/myscoutee-packaging/bin/packaging.mjs',
+        run('node', SOURCE / 'bin/packaging.mjs',
             '--project-root', project_root, 'client', 'verify-release', path,
             output / f'{project}-release_{version}.json', public_key, fingerprint)
     envelope = json.loads((output / 'myscoutee-update.json').read_text())

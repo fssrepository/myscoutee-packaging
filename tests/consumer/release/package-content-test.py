@@ -12,9 +12,18 @@ ROOT = Path(os.environ.get('MYSCOUTEE_PACKAGING_PROJECT_ROOT', Path.cwd())).reso
 case = json.loads((ROOT/'config/packaging/tests/artifact-contract.json').read_text())
 package = json.loads((ROOT/'config/packaging/release-project.json').read_text())['packageName']
 version = (ROOT/'VERSION').read_text().strip()
-artifact = Path(sys.argv[1]) if len(sys.argv)>1 else ROOT / case['artifactPattern'].format(version=version, package=package)
+lib = ROOT/'config/packaging/node_modules/@fssrepository/myscoutee-packaging/release/lib'
+variant = subprocess.check_output(['bash', '-euc', """
+    source "$1/release-config.sh"
+    source "$1/release-project.sh"
+    RELEASE_PROJECT_LANGUAGE="$(release_backend_language "$2")"
+    release_project_suffix "$3"
+""", '_', lib, ROOT/'server', version], text=True)
+artifact = Path(sys.argv[1]) if len(sys.argv)>1 else ROOT / case['artifactPattern'].format(
+    version=version, package=package, variant=variant)
+debian_version = version.replace('-', '~') + variant
 fields = subprocess.check_output(['dpkg-deb','-f',str(artifact),'Package','Version','Architecture'],text=True)
-assert fields == f'Package: {package}\nVersion: {version}\nArchitecture: {case["architecture"]}\n',fields
+assert fields == f'Package: {package}\nVersion: {debian_version}\nArchitecture: {case["architecture"]}\n',fields
 prefix='./opt/'+package+'/'
 wanted=['packaging/IMAGE-MANIFEST.json','packaging/scripts/release-project.json',
         'packaging/templates/install-policy.json','packaging/scripts/release-system-seeds.json',
@@ -49,10 +58,18 @@ assert len(manifest['images'])==case['imageCount']
 assert len([name for name in names if name.startswith(prefix+'images/') and name.endswith('.tar')])==case['imageCount']
 for row in manifest['images']:
     assert row['reference'].startswith(case['imageRepositoryPrefix']),row
+    if row['service'] == 'server':
+        assert row['reference'].endswith(f':{version}{variant}-prod'),row
 for name in case['executableHelpers']:
     assert modes[prefix+'packaging/scripts/'+name]==0o755,name
 for path,body in content.items():
-    if path!='packaging/IMAGE-MANIFEST.json':assert body==(ROOT / case['sourceInputs'][path]).read_bytes(),path
+    if path == 'packaging/IMAGE-MANIFEST.json':
+        continue
+    source = (ROOT / case['sourceInputs'][path]).read_bytes()
+    if path == 'packaging/scripts/release-project.json' and variant:
+        assert json.loads(body) == {**json.loads(source), 'serverLanguage': variant[1:]},path
+    else:
+        assert body == source,path
 with tempfile.TemporaryDirectory(prefix='template-deb-control-') as directory:
     control=Path(directory)
     subprocess.run(['dpkg-deb','-e',str(artifact),directory],check=True)

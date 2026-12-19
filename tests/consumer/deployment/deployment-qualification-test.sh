@@ -69,7 +69,7 @@ INTERNAL_HEALTH_COMMAND="$(
     ' _ "${MONGO_SMOKE}"
 )"
 [[ "${INTERNAL_HEALTH_COMMAND}" \
-  == "exec myscoutee wget -qO- http://localhost:8080/health" ]] \
+  == "exec myscoutee wget -qO- http://127.0.0.1:8080/health" ]] \
   || fail "internal smoke did not remove the public /api proxy prefix"
 
 mkdir -p \
