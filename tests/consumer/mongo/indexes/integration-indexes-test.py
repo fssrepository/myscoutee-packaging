@@ -10,7 +10,6 @@ from mongo_test_runtime import run_mongo
 root = Path(os.environ.get('MYSCOUTEE_PACKAGING_PROJECT_ROOT', Path.cwd())).resolve()
 case = json.loads((root / 'config/packaging/tests/integration-indexes.json').read_text())
 mongo = root / 'server/docker/conf/mongodb'
-migration = (root / 'config/packaging/migrations/012-integration-indexes.js').read_text()
 policy = (mongo / 'mongo-seed-policy.inc').read_text()
 branch = policy[policy.index('    integrationTokens|'):policy.index('    users)', policy.index('    integrationTokens|'))]
 seed = branch.split('--eval "\n', 1)[1].split('\n" >/dev/null', 1)[0]
@@ -19,7 +18,7 @@ bootstrap = '\n'.join(line.strip().replace('portalDb.', 'db.') for line in
     if re.match(r'\s*portalDb\.(' + '|'.join(re.escape(name) for name in case['collections']) + r')\.createIndex\(', line))
 assert bootstrap.count('.createIndex(') == case['indexCount']
 assert 'ensure_collection_indexes "${target_db}" "integrationTokens"' in policy.split('ensure_runtime_indexes() {', 1)[1]
-sources = {'fresh-init': bootstrap, 'seed-runtime-indexes': seed, 'retained-migration': migration}
+sources = {'fresh-init': bootstrap, 'seed-runtime-indexes': seed}
 script = 'const testCase=' + json.dumps(case) + ';\nconst sources={' + ',\n'.join(json.dumps(name) + ': function(db){\n' + source + '\n}'
     for name, source in sources.items()) + '};\n' + r'''
 const prefix='qa_indexes_'+new ObjectId().toHexString()+'_';

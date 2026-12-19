@@ -39,7 +39,7 @@
     "imagePersonalSocialPattern": "https?://([^/\\\"[:space:]]+\\.)?(instagram\\.com/[^/\\\"[:space:]][^\\\"[:space:]]*|facebook\\.com/[^/\\\"[:space:]][^\\\"[:space:]]*|youtube\\.com/(@|channel/|c/|user/)[^/\\\"[:space:]][^\\\"[:space:]]*)",
     "deploymentConfiguration": {
       "id": "deployment-configuration",
-      "schemaVersion": 5
+      "schemaVersion": "1.6.0"
     },
     "forbiddenProductionCollections": [
       "users",

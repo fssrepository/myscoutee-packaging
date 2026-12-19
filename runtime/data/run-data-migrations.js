@@ -1,24 +1,38 @@
 {
-// Ordered, recorded migration chain shared by package startup and partial releases.
+// A schema version is the release that last changed the database.
 const fs = require('fs');
 const crypto = require('crypto');
 const directory = process.env.MYSCOUTEE_MIGRATION_DIRECTORY;
 if (!directory) throw new Error('Missing migration directory.');
-const configuration = db.deploymentConfigurations.findOne({_id: 'deployment-configuration'});
-const supportedSchema = 5;
-if (configuration && (!Number.isSafeInteger(Number(configuration.schemaVersion))
-        || Number(configuration.schemaVersion) < 3 || Number(configuration.schemaVersion) > supportedSchema)) {
-    throw new Error('Unsupported source schema; no migration applied.');
+const baseline = '1.5.2';
+const key = {_id: 'deployment-configuration'};
+const configuration = db.deploymentConfigurations.findOne(key, {schemaVersion: 1});
+if (!configuration) throw new Error('Missing deployment configuration.');
+const compare = (left, right) => {
+    const a = left.split('.').map(Number);
+    const b = right.split('.').map(Number);
+    return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+};
+// Older partial releases installed NNN-description.js scripts alongside the package.
+// They are covered by the baseline and their original receipts remain untouched.
+const versions = fs.readdirSync(directory, {withFileTypes: true})
+    .filter(entry => entry.isDirectory() && /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(entry.name))
+    .map(entry => entry.name).sort(compare);
+if (!versions.length || compare(versions[0], baseline) <= 0) throw new Error('Invalid release migrations.');
+let current = configuration.schemaVersion;
+if (current === 5) {
+    // The last numeric release used schema 5 on both products.
+    const result = db.deploymentConfigurations.updateOne({...key, schemaVersion: 5},
+        {$set: {schemaVersion: baseline}, $inc: {version: 1}});
+    if (!result.matchedCount) throw new Error('Configuration changed during baseline registration.');
+    current = baseline;
 }
-const files = fs.readdirSync(directory).filter(name => /^\d{3}-[a-z0-9-]+\.js$/.test(name)).sort();
-if (!files.length) throw new Error('No release migrations found.');
-for (const filename of files) {
-    const source = fs.readFileSync(directory + '/' + filename, 'utf8');
-    const checksum = crypto.createHash('sha256').update(source).digest('hex');
-    const id = filename.replace(/\.js$/, '');
-    // Historical migrations may need their original release inputs, not today's
-    // active catalog. Keep those JSON files beside the immutable migration.
-    const seedDirectory = directory + '/seeds/' + id;
+if (current !== baseline && !versions.includes(current)) throw new Error('Unsupported source schema.');
+for (const id of versions) {
+    const release = directory + '/' + id;
+    const path = release + '/migrate.js';
+    const checksum = crypto.createHash('sha256').update(fs.readFileSync(path)).digest('hex');
+    const seedDirectory = release + '/seeds';
     let seedSha256;
     if (fs.existsSync(seedDirectory)) {
         const hash = crypto.createHash('sha256');
@@ -29,27 +43,31 @@ for (const filename of files) {
     }
     const applied = db.schemaMigrations.findOne({_id: id});
     if (applied) {
-        if (applied.sha256 !== checksum) throw new Error('Applied migration changed: ' + id);
-        if (applied.seedSha256 && applied.seedSha256 !== seedSha256) {
-            throw new Error('Applied migration seeds changed: ' + id);
+        if (applied.sha256 !== checksum || applied.seedSha256 !== seedSha256) {
+            throw new Error('Applied migration or inputs changed: ' + id);
         }
         print('Already applied: ' + id);
-        continue;
+    } else {
+        // Fresh imports contain every change through their declared schema.
+        if (compare(id, current) <= 0) continue;
+        const original = process.env.MYSCOUTEE_MIGRATION_SEED_DIRECTORY;
+        try {
+            if (seedSha256) process.env.MYSCOUTEE_MIGRATION_SEED_DIRECTORY = seedDirectory;
+            load(path);
+        } finally {
+            if (original === undefined) delete process.env.MYSCOUTEE_MIGRATION_SEED_DIRECTORY;
+            else process.env.MYSCOUTEE_MIGRATION_SEED_DIRECTORY = original;
+        }
+        db.schemaMigrations.insertOne({_id: id, sha256: checksum, appliedAt: new Date(),
+            ...(seedSha256 ? {seedSha256} : {})});
+        print('Recorded migration: ' + id);
     }
-    const executionFile = directory + '/.running-migration.js';
-    fs.writeFileSync(executionFile, '{\n' + source + '\n}', {mode: 0o600});
-    const releaseSeedDirectory = process.env.MYSCOUTEE_MIGRATION_SEED_DIRECTORY;
-    try {
-        if (seedSha256) process.env.MYSCOUTEE_MIGRATION_SEED_DIRECTORY = seedDirectory;
-        load(executionFile);
-    } finally {
-        if (releaseSeedDirectory === undefined) delete process.env.MYSCOUTEE_MIGRATION_SEED_DIRECTORY;
-        else process.env.MYSCOUTEE_MIGRATION_SEED_DIRECTORY = releaseSeedDirectory;
-        fs.unlinkSync(executionFile);
+    // A restart after a successful receipt but before the version update resumes here.
+    if (compare(id, current) > 0) {
+        const result = db.deploymentConfigurations.updateOne({...key, schemaVersion: current},
+            {$set: {schemaVersion: id}, $inc: {version: 1}});
+        if (!result.matchedCount) throw new Error('Configuration changed during migration: ' + id);
+        current = id;
     }
-    db.schemaMigrations.insertOne({_id: id, sha256: checksum, appliedAt: new Date(),
-        ...(seedSha256 ? {seedSha256} : {})});
-    print('Recorded migration: ' + id);
 }
-
 }

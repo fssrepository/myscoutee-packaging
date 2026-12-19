@@ -29,11 +29,15 @@ for name in "${demo_names[@]}"; do
 done
 if jq -e '.scripts | index("migration-settings.json") != null' "$policy" >/dev/null; then
  [[ -f "$release/scripts/migration-settings.json" && ! -L "$release/scripts/migration-settings.json" ]] || exit 1
- jq -e --arg manifest "$(jq -er .mediaManifest "$policy")" \
+ jq -e --argjson manifest "$(jq .mediaManifest "$policy")" \
   '.schemaVersion == 1 and .partialData.mediaManifest == $manifest' \
   "$release/scripts/migration-settings.json" >/dev/null || exit 1
 fi
-media_manifest="$release/migrations/$(jq -er .mediaManifest "$policy")"
+media_manifest="$(jq -r '.mediaManifest // empty' "$policy")"
+if [[ -n "$media_manifest" ]]; then
+ media_manifest="$release/migrations/$media_manifest"
+ [[ -f "$media_manifest" && ! -L "$media_manifest" ]] || exit 1
+fi
 if [[ -f "$media_manifest" ]]; then
  [[ -f "$release/scripts/migrate-seeded-media.py" && ! -L "$release/scripts/migrate-seeded-media.py" ]] || exit 1
  python3 "$release/scripts/migrate-seeded-media.py" check-inputs "$media_manifest" "$release/media"
@@ -52,8 +56,7 @@ if [[ ! -f "$release/previous-package-data.tar" ]]; then
  chmod 0600 "$release/previous-package-data.tar"
 fi
 if [[ -f "$media_manifest" ]]; then
- # An old scheduler could recreate PNG references after migration023 has its
- # receipt. The existing partial service updater installs the matching API next.
+ # Quiesce writers before changing package-owned media references.
  api_service="$(jq -er .apiService "$policy")"
  api_container="$(jq -er --arg service "$api_service" '.images[] | select(.service == $service) | .container' "$release/scripts/release-project.json")"
  [[ "$(docker inspect --format '{{.State.Running}}' "$api_container")" == false ]] || {
@@ -85,13 +88,10 @@ if [[ -f "$media_manifest" ]]; then
  done < <(jq -r '.minio[].key' "$media_manifest")
  install -m 0755 "$release/scripts/migrate-seeded-media.py" "$package/scripts/migrate-seeded-media.py"
 fi
-# Existing systemd startup must recognize schema5 on later service restarts.
-for source in "$release"/migrations/*.js; do install -m 0644 "$source" "$package/migrations/$(basename "$source")"; done
-if [[ -d "$release/migrations/seeds" ]]; then
- while IFS= read -r -d '' source; do
-  install -D -m 0644 "$source" "$package/migrations/seeds/${source#"$release/migrations/seeds/"}"
- done < <(find "$release/migrations/seeds" -type f -name '*.json' -print0)
-fi
+# Retain the same versioned chain for subsequent systemd starts.
+while IFS= read -r -d '' source; do
+ install -D -m 0644 "$source" "$package/migrations/${source#"$release/migrations/"}"
+done < <(find "$release/migrations" -type f \( -name migrate.js -o -name '*.json' \) -print0)
 mapfile -t installed_scripts < <(jq -er '.installedScripts[]' "$policy")
 for name in "${installed_scripts[@]}"; do
  mode=0755

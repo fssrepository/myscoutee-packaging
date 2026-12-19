@@ -12,9 +12,12 @@ output="$1"
 python3 "$script_directory/../audit/check-seed-parity.py" --project-root "$repository"
 frontend="$(release_frontend_directory "$repository")"
 node "$frontend/scripts/audit-i18n-mongo-seed.js"
-manifest="$repository/config/packaging/migrations/$(release_config_value .partialData.mediaManifest)"
+manifest="$(jq -r '.partialData.mediaManifest // empty' <<< "$RELEASE_SETTINGS")"
 media="$repository/server/docker/conf/minio/media"
-python3 "$repository/build/scripts/migrate-seeded-media.py" check-inputs "$manifest" "$media"
+if [[ -n "$manifest" ]]; then
+ manifest="$repository/config/packaging/migrations/$manifest"
+ python3 "$repository/build/scripts/migrate-seeded-media.py" check-inputs "$manifest" "$media"
+fi
 mkdir -p "$output/scripts" "$output/seeds/production_db" "$output/seeds/demo_db"
 cp -a "$repository/config/packaging/migrations" "$output/migrations"
 mapfile -t runtime_scripts < <(release_config_value '.partialData.scripts[]')
@@ -36,8 +39,10 @@ mapfile -t demo_names < <(release_config_value '.partialData.demoCollections[]')
 for name in "${demo_names[@]}"; do
  install -m 0644 "$repository/server/docker/conf/mongodb/demo_db/$name.json" "$output/seeds/demo_db/$name.json"
 done
-while IFS= read -r key; do
- install -D -m 0644 "$media/$key" "$output/media/$key"
-done < <(jq -r '.minio[].key' "$manifest")
+if [[ -n "$manifest" ]]; then
+ while IFS= read -r key; do
+  install -D -m 0644 "$media/$key" "$output/media/$key"
+ done < <(jq -r '.minio[].key' "$manifest")
+fi
 (cd "$output" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 echo "Partial release data staged: $output"

@@ -2,7 +2,7 @@
 const fs = require('fs');
 const directory = process.env.MYSCOUTEE_MIGRATION_SEED_DIRECTORY || '/docker-entrypoint-initdb.d/myscoutee_db';
 const configuration = db.deploymentConfigurations.findOne({_id:'deployment-configuration'});
-if (configuration && Number(configuration.schemaVersion) !== 5) throw new Error('Migrate the configuration before loading seeds.');
+if (configuration && configuration.schemaVersion !== '1.6.0') throw new Error('Migrate the configuration before loading seeds.');
 const selection = JSON.parse(fs.readFileSync(process.env.MYSCOUTEE_MIGRATION_DIRECTORY + '/release-system-seeds.json', 'utf8'));
 if (!Array.isArray(selection) || !selection.length || selection.length > 64
         || selection.some(row => Object.keys(row).sort().join(',') !== 'collection,replace'
@@ -11,7 +11,7 @@ if (!Array.isArray(selection) || !selection.length || selection.length > 64
     throw new Error('Invalid release system seed selection.');
 }
 for (const {collection: name, replace: packageOwned} of selection) {
-    const rows = EJSON.parse(fs.readFileSync(directory + '/' + name + '.json', 'utf8'));
+    const rows = EJSON.parse(fs.readFileSync(directory + '/' + name + '.json', 'utf8'), {relaxed: false});
     if (!Array.isArray(rows) || rows.some(row => row._id == null)) throw new Error('Invalid system seed: ' + name);
     if (rows.length) db.getCollection(name).bulkWrite(rows.map(row => packageOwned
         ? {replaceOne: {filter: {_id: row._id}, replacement: row, upsert: true}}

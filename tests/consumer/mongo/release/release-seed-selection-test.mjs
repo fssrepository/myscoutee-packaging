@@ -16,8 +16,11 @@ function run(selection) {
       reads.push(path);
       return JSON.stringify(path === '/migrations/release-system-seeds.json' ? selection : [{_id:'existing', value:'release'}]);
     }}; },
-    EJSON: JSON, print() {},
-    db: {deploymentConfigurations:{findOne:()=>({schemaVersion:5})}, getCollection(name) {
+    EJSON: {parse(raw, options) {
+      assert.equal(options?.relaxed, false, 'Preserve BSON types such as the i18n bundle timestamp');
+      return JSON.parse(raw);
+    }}, print() {},
+    db: {deploymentConfigurations:{findOne:()=>({schemaVersion:'1.6.0'})}, getCollection(name) {
       return {bulkWrite(operations, options) {writes.push({name,operations,options});}};
     }},
   });

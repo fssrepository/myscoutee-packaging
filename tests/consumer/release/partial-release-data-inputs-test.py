@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check partial-release input rejection before any privileged mutation."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -23,8 +24,10 @@ class PartialReleaseInputs(unittest.TestCase):
         (server / 'docker-compose-prod.yml').touch()
         for directory in ['migrations', 'scripts', 'seeds/production_db', 'seeds/demo_db']:
             (self.release / directory).mkdir(parents=True)
-        (self.release / 'migrations/006-release-system-defaults.js').touch()
         policy = json.loads((ROOT.parent / 'config/packaging/release/settings.json').read_text())['partialData']
+        migration = self.release / 'migrations' / policy['requiredMigration']
+        migration.parent.mkdir(parents=True, exist_ok=True)
+        migration.touch()
         (self.release / 'partial-data.json').write_text(json.dumps(policy))
         shutil.copyfile(ROOT.parent / 'config/packaging/release-project.json', self.release / 'scripts/release-project.json')
         shutil.copyfile(ROOT.parent / 'config/packaging/release/settings.json', self.release / 'scripts/migration-settings.json')
@@ -39,7 +42,7 @@ class PartialReleaseInputs(unittest.TestCase):
         for name in ['campaigns', 'serviceOfferings', 'users']:
             (self.release / 'seeds/demo_db' / (name + '.json')).write_text('[]')
         self.script = self.root / 'apply.sh'
-        self.script.write_text((ROOT.parent / 'config/packaging/node_modules/@fssrepository/myscoutee-packaging/release/apply-partial-release-data.sh').read_text()
+        self.script.write_text((Path(__file__).resolve().parents[3] / 'release/apply-partial-release-data.sh').read_text()
             .replace('package_root="/opt/${package_name}"', 'package_root=' + str(self.root)))
         binaries = self.root / 'bin'
         binaries.mkdir()
@@ -94,18 +97,23 @@ class PartialReleaseInputs(unittest.TestCase):
         self.assertFalse(self.marker.exists())
 
     def add_media_inputs(self):
-        relative = Path('seeds/023-seeded-image-webp/image-replacements.json')
+        relative = '1.7.0/seeds/images.json'
+        policy = self.release / 'partial-data.json'
+        settings = self.release / 'scripts/migration-settings.json'
+        updated = {**json.loads(policy.read_text()), 'mediaManifest': relative}
+        policy.write_text(json.dumps(updated))
+        settings.write_text(json.dumps({'schemaVersion': 1, 'partialData': updated}))
+        shutil.copyfile(ROOT.parent / 'build/scripts/migrate-seeded-media.py', self.release / 'scripts/migrate-seeded-media.py')
+        key = 'images/system/fixture.webp'
+        target = self.release / 'media' / key
+        target.parent.mkdir(parents=True)
+        content = b'RIFF\x04\x00\x00\x00WEBP'
+        target.write_bytes(content)
         manifest = self.release / 'migrations' / relative
         manifest.parent.mkdir(parents=True)
-        shutil.copyfile(ROOT.parent / 'config/packaging/migrations' / relative, manifest)
-        shutil.copyfile(ROOT.parent / 'build/scripts/migrate-seeded-media.py', self.release / 'scripts/migrate-seeded-media.py')
-        rows = json.loads(manifest.read_text())['minio']
-        for row in rows:
-            source = ROOT.parent / 'server/docker/conf/minio/media' / row['key']
-            target = self.release / 'media' / row['key']
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, target)
-        return self.release / 'media' / rows[0]['key']
+        manifest.write_text(json.dumps({'schemaVersion': 1, 'minio': [
+            {'key': key, 'sha256': hashlib.sha256(content).hexdigest()}]}))
+        return target
 
     def test_complete_media_payload_reaches_backup(self):
         self.add_media_inputs()

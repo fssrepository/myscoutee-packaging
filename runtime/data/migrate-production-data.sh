@@ -33,7 +33,7 @@ for script in run-data-migrations.js sync-release-system-seeds.js; do
  docker exec -i -e "MYSCOUTEE_MIGRATION_DIRECTORY=$directory" \
   -e "MYSCOUTEE_MIGRATION_SEED_DIRECTORY=${MYSCOUTEE_MIGRATION_SEED_DIRECTORY:-/docker-entrypoint-initdb.d/myscoutee_db}" \
   mongodb sh -c 'exec mongosh --quiet --username "$MONGO_INITDB_ROOT_USERNAME" \
-    --password "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin "$1" --file /dev/stdin' qa "$database" \
+    --password="$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin "$1" --file /dev/stdin' qa "$database" \
   < "${SCRIPT_DIR}/$script"
 done
 if [[ -f "$media_manifest" && "${MYSCOUTEE_MIGRATION_MEDIA_RETIRE:-true}" == true ]]; then

@@ -77,9 +77,11 @@ python3 config/packaging/node_modules/@fssrepository/myscoutee-packaging/release
   packaging build/deb-root/DEBIAN --hook all --version 1.4.0 --architecture amd64
 ```
 
-Project migration scripts and their pinned inputs stay under each application's
-`config/packaging/migrations/`; packages retain the existing installed migration
-paths. Image assembly, remaining runtime payloads and Registry integration still
+Each application keeps one directory per database release under
+`config/packaging/migrations/`. For example, `1.6.0/migrate.js` reads its pinned
+inputs from `1.6.0/seeds/`. The installer preserves this layout. The shared
+runner applies pending versions in numeric order and checks recorded file hashes.
+Image assembly, remaining runtime payloads and Registry integration still
 retain the installed application contracts. Release assembly is owned by this
 package, including the selected host-tool payload.
 

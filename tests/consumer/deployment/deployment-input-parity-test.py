@@ -239,15 +239,8 @@ def audit_environments():
 
 def print_mongo_audit():
     """Emit read-only mongosh inventory; differences require ownership review."""
-    cases = json.loads((ROOT / 'config/packaging/tests/deployment-inputs.json').read_text())
-    catalog = None
-    for selected in cases['indexManifests']:
-        incoming = json.loads((ROOT / selected['path']).read_text())
-        if catalog is None:
-            catalog = incoming
-        else:
-            replaced = selected.get('replaceCollections', [])
-            catalog['indexes'] = [row for row in catalog['indexes'] if row['collection'] not in replaced] + incoming['indexes']
+    test = Path(__file__).resolve().parents[1] / 'mongo/indexes/runtime-index-parity-test.mjs'
+    catalog = json.loads(subprocess.check_output(['node', str(test), '--print-catalog'], cwd=ROOT))
     print('const catalog=' + json.dumps(catalog) + ';')
     print(r'''
 function canonical(value) {
