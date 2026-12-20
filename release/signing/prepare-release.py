@@ -33,7 +33,7 @@ def prepare_release(deb, client_tools, key, tag, minimum_version, maximum_versio
     args = SimpleNamespace(deb=deb, client_tools=client_tools, tag=tag,
                            minimum_version=minimum_version, maximum_version=maximum_version)
     package_version = run('dpkg-deb', '-f', deb, 'Version').replace('~', '-')
-    version = re.sub(r'-(java|go|rust)$', '', package_version)
+    version = re.sub(r'-(java|go|rust|python|nodejs|dotnet|php)$', '', package_version)
     catalog = f'myscoutee-update{package_version[len(version):]}.json'
     if tag != 'v' + version or (channel == 'stable' and '-qa.' in version):
         raise ValueError('Tag/channel must match the actual Debian version')

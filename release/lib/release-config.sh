@@ -23,7 +23,14 @@ release_backend_language() {
   fi
   case "${language:-java}" in
     java|go|rust) printf '%s\n' "${language:-java}" ;;
-    *) echo "Unsupported SERVER_LANGUAGE=$language. Available: java, go, rust." >&2; return 2 ;;
+    python|nodejs|dotnet|php)
+      if [[ ! -f "$1/docker/images/server/$language/e2e/Dockerfile" || ! -d "$1/app/$language" ]]; then
+        echo "This project does not provide SERVER_LANGUAGE=$language." >&2
+        return 2
+      fi
+      printf '%s\n' "$language"
+      ;;
+    *) echo "Unsupported SERVER_LANGUAGE=$language." >&2; return 2 ;;
   esac
 }
 
@@ -36,13 +43,33 @@ release_build_backend() (
       cd -- app/java || return
       ./gradlew "$(release_config_value .build.backendTask)"
       ;;
-    go|rust)
+    go|rust|python|nodejs|dotnet|php)
+      local recipe="$language" output="app/$language/build/libs" temp
+      case "$language" in
+        go|rust) recipe=native ;;
+        *)
+          # A directory export must never retain removed source files or dependencies.
+          mkdir -p "$output" || return
+          temp="$(mktemp -d "app/$language/build/.export.XXXXXXXX")" || return
+          trap 'rm -rf -- "$temp"' EXIT
+          output="$temp"
+          ;;
+      esac
       # Build the pinned server submodule with the same isolated inputs as Compose.
       docker buildx build --target artifact \
         --build-arg "SERVER_LANGUAGE=$language" \
         --build-context "server-base=../../myscoutee-base/server/$language" \
-        --file docker/images/server/native/e2e/Dockerfile \
-        --output "type=local,dest=app/$language/build/libs" .
+        --file "docker/images/server/$recipe/e2e/Dockerfile" \
+        --output "type=local,dest=$output" . || return
+      if [[ -n "${temp:-}" ]]; then
+        [[ -d "$temp/server/app/$language" ]] || return 1
+        local dest="app/$language/build/libs/server"
+        if [[ -e "$dest" ]]; then mv -- "$dest" "$temp/previous" || return; fi
+        if ! mv -- "$temp/server" "$dest"; then
+          if [[ -e "$temp/previous" ]]; then mv -- "$temp/previous" "$dest" || trap - EXIT; fi
+          return 1
+        fi
+      fi
       ;;
   esac
 )

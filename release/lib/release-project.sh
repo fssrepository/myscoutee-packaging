@@ -15,7 +15,7 @@ release_project_load() {
     def name: type == "string" and test("^[a-z][a-z0-9-]{1,63}$");
     def version: type == "string" and test("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-qa\\.[1-9][0-9]*)?$");
     type == "object" and (del(.clientTools, .hostTools, .serverLanguage) | keys | sort) == ["images","packageName","runtimeIdentity","schemaVersion"]
-    and ((has("serverLanguage") | not) or (.serverLanguage == "java" or .serverLanguage == "go" or .serverLanguage == "rust"))
+    and ((has("serverLanguage") | not) or (.serverLanguage | IN("java", "go", "rust", "python", "nodejs", "dotnet", "php")))
     and (.hostTools == null or (.hostTools | type == "object"
       and (.startupFallbackVersion | version)
       and (.migration.mediaManifest == null or (.migration.mediaManifest | type == "string"
@@ -55,7 +55,7 @@ release_project_suffix() {
   [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-qa\.[0-9]+)?$ ]] || return 1
   if dpkg --compare-versions "${version%%-*}" ge 1.6.0; then
     case "$RELEASE_PROJECT_LANGUAGE" in
-      java|go|rust) printf -- '-%s' "$RELEASE_PROJECT_LANGUAGE" ;;
+      java|go|rust|python|nodejs|dotnet|php) printf -- '-%s' "$RELEASE_PROJECT_LANGUAGE" ;;
       *) return 1 ;;
     esac
   fi
@@ -63,7 +63,7 @@ release_project_suffix() {
 
 release_project_parse_deb() {
   local raw="$1" suffix
-  [[ "$raw" =~ ^((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(~qa\.[1-9][0-9]*)?)(-(java|go|rust))?$ ]] || return 1
+  [[ "$raw" =~ ^((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(~qa\.[1-9][0-9]*)?)(-(java|go|rust|python|nodejs|dotnet|php))?$ ]] || return 1
   RELEASE_PRODUCT_VERSION="${BASH_REMATCH[1]/\~/-}"
   suffix="${BASH_REMATCH[6]}"
   RELEASE_PROJECT_LANGUAGE="${BASH_REMATCH[7]:-java}"

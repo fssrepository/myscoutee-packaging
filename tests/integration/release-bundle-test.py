@@ -22,7 +22,7 @@ spec.loader.exec_module(bundle)
 
 class ReleaseBundle(unittest.TestCase):
     def test_native_and_minimal_project_complete_catalog(self):
-        for project, suffix in itertools.product(('myscoutee', 'sample-template'), ('', '-java', '-go', '-rust')):
+        for project, suffix in itertools.product(('myscoutee', 'sample-template'), ('', '-java', '-go', '-rust', '-python', '-nodejs', '-dotnet', '-php')):
             version = '1.6.1' if suffix else '1.0.0'
             minimum = '1.6.0' if suffix else version
             catalog_name = f'myscoutee-update{suffix}.json'

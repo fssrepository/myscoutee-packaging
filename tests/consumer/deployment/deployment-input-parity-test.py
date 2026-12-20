@@ -342,7 +342,7 @@ def main():
     if subprocess.run(['dpkg', '--compare-versions', version.split('-')[0], 'ge', '1.6.0']).returncode == 0:
         installed_policy = json.loads((installed / 'packaging/scripts/release-project.json').read_text())
         language = installed_policy['serverLanguage']
-        assert language in ('java', 'go', 'rust') and language == os.environ.get('SERVER_LANGUAGE', language)
+        assert language in ('java', 'go', 'rust', 'python', 'nodejs', 'dotnet', 'php') and language == os.environ.get('SERVER_LANGUAGE', language)
         variant = '-' + language
     server_image = next(image for image in project['images'] if image['service'] == 'server')
     server_ref = server_image['repository'] + ':' + version + variant + '-' + server_image['tagSuffix']

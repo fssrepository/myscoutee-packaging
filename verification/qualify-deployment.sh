@@ -260,7 +260,7 @@ esac
 [[ "${TIMEOUT_SECONDS}" =~ ^[1-9][0-9]{0,3}$ ]] \
   || fail "timeout must be an integer between 1 and 9999 seconds"
 if [[ -n "${EXPECTED_VERSION}" ]]; then
-  [[ "${EXPECTED_VERSION}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)([-~]qa\.[1-9][0-9]*)?(-(java|go|rust))?$ ]] \
+  [[ "${EXPECTED_VERSION}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)([-~]qa\.[1-9][0-9]*)?(-(java|go|rust|python|nodejs|dotnet|php))?$ ]] \
     || fail "expected version must be a SemVer core or QA prerelease"
 fi
 [[ "${COMPOSE_PROJECT}" =~ ^[a-zA-Z0-9_.-]+$ ]] \

@@ -212,7 +212,7 @@ if [[ -f "$state" ]]; then
     # A normal DEB upgrade replaces images/settings but retains these operational
     # receipts. Keep its completed history in previous-operation.json below;
     # this install must roll back to the current package, not the old patch.
-    [[ "$old_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(~qa\.[0-9]+)?(-(java|go|rust))?$ \
+    [[ "$old_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(~qa\.[0-9]+)?(-(java|go|rust|python|nodejs|dotnet|php))?$ \
       && "$(jq -er '.project' "$state")" == "$project" ]] || fail 'Previous partial update belongs to another deployment.'
     dpkg --compare-versions "$old_version" lt "$version" || fail 'Previous partial update belongs to a newer package.'
     printf 'Completed partial update belongs to an older package; retaining history and using the current healthy image as rollback baseline.\n'

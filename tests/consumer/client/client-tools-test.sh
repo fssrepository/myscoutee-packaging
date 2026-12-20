@@ -9,7 +9,9 @@ TEST_ROOT="$(mktemp -d /tmp/myscoutee-operator-client-tools-test.XXXXXX)"
 FAKE_BIN="${TEST_ROOT}/bin"
 COMMAND_LOG="${TEST_ROOT}/commands.log"
 CONFIG_FILE="${TEST_ROOT}/install.env"
-DEB_FILE="${TEST_ROOT}/myscoutee_1.0.0_amd64.deb"
+OPERATOR_CLIENT_TEST_PACKAGE_NAME="$(jq -er '.packageName' "${REPO_ROOT}/config/packaging/release-project.json")"
+export OPERATOR_CLIENT_TEST_PACKAGE_NAME
+DEB_FILE="${TEST_ROOT}/${OPERATOR_CLIENT_TEST_PACKAGE_NAME}_1.0.0_amd64.deb"
 SSH_SECRET="ssh-test-secret-do-not-log"
 SUDO_SECRET="sudo-test-secret-do-not-log"
 
@@ -31,7 +33,7 @@ cat > "${FAKE_BIN}/dpkg-deb" <<'SCRIPT'
 #!/usr/bin/env bash
 case "${3:-}" in
   Package)
-    printf '%s\n' "${OPERATOR_CLIENT_TEST_PACKAGE_NAME:-myscoutee}"
+    printf '%s\n' "${OPERATOR_CLIENT_TEST_PACKAGE_NAME:?}"
     ;;
   Version)
     printf '%s\n' "${OPERATOR_CLIENT_TEST_CANDIDATE_VERSION:-1.0.0}"
@@ -144,7 +146,7 @@ if grep -Eq "'apt-get' '(remove|purge)'" "${COMMAND_LOG}"; then
   fail "same-version install removed the package"
 fi
 grep -Fq \
-  "'/opt/myscoutee/packaging/scripts/qualify-deployment.sh' 'restart-and-check' '--expected-version' '1.0.0' '--timeout-seconds' '45'" \
+  "'/opt/${OPERATOR_CLIENT_TEST_PACKAGE_NAME}/packaging/scripts/qualify-deployment.sh' 'restart-and-check' '--expected-version' '1.0.0' '--timeout-seconds' '45'" \
   "${COMMAND_LOG}" \
   || fail "install wrapper did not delegate to the package qualifier"
 grep -Fq $'sudo-stdin\tpresent' "${COMMAND_LOG}" \
@@ -233,7 +235,7 @@ check_variant() {
 }
 check_variant 1.5.2 1.6.0-java accepted
 check_variant 1.5.2 1.6.0-go rejected
-for language in java go rust; do
+for language in java go rust python nodejs dotnet php; do
   check_variant "1.6.0-$language" "1.6.1-$language" accepted
   check_variant "1.6.1-$language" "1.6.0-$language" rejected
 done
@@ -279,7 +281,7 @@ CONFIG_FILE="${CONFIG_FILE}" \
 OPERATOR_CLIENT_TEST_LOG="${COMMAND_LOG}" \
 OPERATOR_CLIENT_TEST_SUDO_SECRET="${SUDO_SECRET}" \
   "${CLIENT_TOOLS_DIR}/purge.sh" >/dev/null
-grep -Fq "'apt-get' 'purge' '-y' 'myscoutee'" "${COMMAND_LOG}" \
+grep -Fq "'apt-get' 'purge' '-y' '${OPERATOR_CLIENT_TEST_PACKAGE_NAME}'" "${COMMAND_LOG}" \
   || fail "purge wrapper did not delegate to apt-get purge"
 if grep -Eq 'docker|/var/lib/myscoutee|/var/backups/myscoutee' "${COMMAND_LOG}"; then
   fail "purge wrapper duplicated package-owned state cleanup"

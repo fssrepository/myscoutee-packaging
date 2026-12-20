@@ -35,7 +35,7 @@ def main():
     if key_dir.is_relative_to(ROOT) or not re.fullmatch(r'v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-qa\.(0|[1-9][0-9]*)', args.tag):
         parser.error('Use an external QA key directory and a versioned QA tag')
     package_version = run('dpkg-deb', '-f', args.deb, 'Version').replace('~', '-')
-    version = re.sub(r'-(java|go|rust)$', '', package_version)
+    version = re.sub(r'-(java|go|rust|python|nodejs|dotnet|php)$', '', package_version)
     if args.tag != f'v{version}':
         parser.error('Tag must match the actual Debian prerelease version')
     output = args.deb.resolve().parent

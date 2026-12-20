@@ -28,7 +28,7 @@ fi
 
 package_version="$(dpkg-deb -f "${latest_deb}" Version | tr '~' '-')"
 case "$package_version" in
-  *-java|*-go|*-rust) package_version="${package_version%-*}" ;;
+  *-java|*-go|*-rust|*-python|*-nodejs|*-dotnet|*-php) package_version="${package_version%-*}" ;;
 esac
 client_tools="${DIST_DIR}/${project_name}-client-tools_${package_version}.tar.gz"
 if [ ! -f "${client_tools}" ]; then

@@ -80,7 +80,7 @@ class ReleaseConfiguration(unittest.TestCase):
                     for invalid in 1.5.2-go 1.6.0 1.6.0-other; do
                         if release_project_parse_deb "$invalid"; then exit 1; fi
                     done
-                    for lang in java go rust; do
+                    for lang in java go rust python nodejs dotnet php; do
                         release_project_parse_deb "1.6.0~qa.1-$lang"
                         [[ "$RELEASE_PRODUCT_VERSION" == 1.6.0-qa.1 ]]
                         release_project_parse_deb "1.6.0-$lang"
@@ -92,6 +92,20 @@ class ReleaseConfiguration(unittest.TestCase):
                         ' >/dev/null
                     done
                 """, '_', ROOT / 'release/lib/release-project.sh', self.config.parent], check=True)
+
+    def test_additional_languages_need_a_matching_project_and_recipe(self):
+        for lang in ('python', 'nodejs', 'dotnet', 'php'):
+            def select():
+                return subprocess.run(['bash', '-ec',
+                    'source "$1"; SERVER_LANGUAGE="$2" release_backend_language "$3"',
+                    '_', ROOT / 'release/lib/release-config.sh', lang, self.root],
+                    capture_output=True, text=True)
+            self.assertNotEqual(select().returncode, 0)
+            recipe = self.root / 'docker/images/server' / lang / 'e2e/Dockerfile'
+            recipe.parent.mkdir(parents=True)
+            recipe.touch()
+            (self.root / 'app' / lang).mkdir(parents=True)
+            self.assertEqual(select().stdout.strip(), lang)
 
     def test_malformed_settings_fail(self):
         (self.config / 'settings.json').write_text('{"schemaVersion": 2}')

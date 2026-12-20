@@ -11,7 +11,7 @@ for input in runtime/update/myscoutee-update-worker.sh runtime/update/myscoutee-
  cp "$SOURCE_ROOT/$input" "$WORKER_SOURCE/"
 done
 language="${UPDATE_TEST_LANGUAGE:-java}"
-case "$language" in java|go|rust) ;; *) exit 2 ;; esac
+case "$language" in java|go|rust|python|nodejs|dotnet|php) ;; *) exit 2 ;; esac
 jq --arg language "$language" '.serverLanguage = $language' \
   "$SOURCE_ROOT/tests/fixtures/update-worker/release-project.json" > "$WORKER_SOURCE/release-project.json"
 chmod 0644 "$WORKER_SOURCE/release-project.json"
