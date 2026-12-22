@@ -18,11 +18,12 @@ release_config_load() {
 
 release_backend_language() {
   local language="${SERVER_LANGUAGE:-}"
-  if [[ -z "$language" && -f "$1/.env" ]]; then
+  if [[ ! -v SERVER_LANGUAGE && -f "$1/.env" ]]; then
     language="$(sed -n 's/^SERVER_LANGUAGE=//p' "$1/.env" | head -n 1)"
   fi
-  case "${language:-java}" in
-    java|go|rust) printf '%s\n' "${language:-java}" ;;
+  language="${language:-go}"
+  case "$language" in
+    java|go|rust) printf '%s\n' "$language" ;;
     python|nodejs|dotnet|php)
       if [[ ! -f "$1/docker/images/server/$language/e2e/Dockerfile" || ! -d "$1/app/$language" ]]; then
         echo "This project does not provide SERVER_LANGUAGE=$language." >&2
@@ -33,6 +34,23 @@ release_backend_language() {
     *) echo "Unsupported SERVER_LANGUAGE=$language." >&2; return 2 ;;
   esac
 }
+
+# CI has a clean application checkout. Fetch only the selected server's Base
+# sources at the same compatibility version as the other package consumers.
+release_server_build_context() (
+  local server="$1" source="$2" language="$3" version target
+  [[ "$language" != java ]] || return 0
+  version="$(sed -nE 's/^base = "([0-9]+[.][0-9]+[.][0-9]+)-java"$/\1/p' "$server/app/java/gradle/libs.versions.toml")"
+  [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] || return 1
+  target="$server/../../myscoutee-base"
+  if [[ ! -e "$target" ]]; then
+    git -c credential.helper= clone --quiet --filter=blob:none --sparse --depth=1 \
+      --branch "v$version" -- "$source" "$target" || return
+    git -C "$target" -c credential.helper= sparse-checkout set "server/$language" || return
+  fi
+  [[ -d "$target/server/$language" ]] || return 1
+  [[ "$(git -C "$target" rev-parse HEAD)" == "$(git -C "$target" rev-parse "refs/tags/v$version^{commit}")" ]]
+)
 
 release_build_backend() (
   local language
@@ -83,7 +101,17 @@ release_frontend_directory() {
   if [[ -f "$project/.gitmodules" ]]; then
     path="$(git config --file "$project/.gitmodules" --get submodule.frontend.path)" || return 1
   fi
-  printf '%s/%s\n' "$project" "$path"
+  local framework="${FRONTEND_FRAMEWORK:-angular}"
+  case "$framework" in
+    angular) ;;
+    react)
+      if [[ ! -f "$project/$path/react/package.json" ]]; then
+        echo "Missing $path/react/package.json" >&2
+        return 1
+      fi ;;
+    *) echo "Invalid FRONTEND_FRAMEWORK" >&2; return 1 ;;
+  esac
+  printf '%s/%s/%s\n' "$project" "$path" "$framework"
 }
 
 release_image_compatibility() {

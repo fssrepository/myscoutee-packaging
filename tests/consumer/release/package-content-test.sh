@@ -190,9 +190,9 @@ for pattern in \
   assert_dockerignore_line "${SERVER_DOCKERIGNORE}" "${pattern}"
 done
 
-grep -Eq '^[[:space:]]+context: app/\$\{SERVER_LANGUAGE:-java\}/build/libs$' "${PRODUCTION_COMPOSE}" \
+grep -Eq '^[[:space:]]+context: app/\$\{SERVER_LANGUAGE:-go\}/build/libs$' "${PRODUCTION_COMPOSE}" \
   || fail "production API build context is not restricted to the compiled artifact directory"
-grep -Eq '^[[:space:]]+dockerfile: \.\./\.\./\.\./\.\./docker/images/server/\$\{SERVER_LANGUAGE:-java\}/prod/Dockerfile$' "${PRODUCTION_COMPOSE}" \
+grep -Eq '^[[:space:]]+dockerfile: \.\./\.\./\.\./\.\./docker/images/server/\$\{SERVER_LANGUAGE:-go\}/prod/Dockerfile$' "${PRODUCTION_COMPOSE}" \
   || fail "production API Dockerfile is not resolved from the restricted artifact context"
 grep -Fqx 'COPY --chown=myscoutee:myscoutee myscoutee-server-${MYSCOUTEE_VERSION}-java.jar /app/spring-boot-application.jar' "${PRODUCTION_API_DOCKERFILE}" \
   || fail "production API image does not select the exact release JAR from the restricted build context"

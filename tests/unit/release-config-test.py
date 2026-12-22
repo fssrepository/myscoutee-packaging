@@ -42,7 +42,7 @@ class ReleaseConfiguration(unittest.TestCase):
                 (self.root / '.gitmodules').write_text(f'[submodule "frontend"]\npath = {path}\n')
             actual = subprocess.check_output(['bash', '-c', 'unset MYSCOUTEE_FRONTEND_DIR; source "$1"; release_frontend_directory "$2"',
                 '_', ROOT / 'release/lib/release-config.sh', self.root], text=True)
-            self.assertEqual(actual.strip(), str(self.root / (path or 'frontend')))
+            self.assertEqual(actual.strip(), str(self.root / (path or 'frontend') / 'angular'))
 
     def test_explicit_frontend_directory_overrides_checkout(self):
         actual = subprocess.check_output(['bash', '-c',
@@ -92,6 +92,36 @@ class ReleaseConfiguration(unittest.TestCase):
                         ' >/dev/null
                     done
                 """, '_', ROOT / 'release/lib/release-project.sh', self.config.parent], check=True)
+
+    def test_build_uses_one_server_with_compose_precedence(self):
+        def selected(override=None):
+            return subprocess.check_output(['bash', '-euc', """
+                unset SERVER_LANGUAGE
+                source "$1"
+                if [[ $# == 3 ]]; then export SERVER_LANGUAGE="$3"; fi
+                release_backend_language "$2"
+            """, '_', ROOT / 'release/lib/release-config.sh', self.root,
+                *([] if override is None else [override])], text=True).strip()
+
+        self.assertEqual(selected(), 'go')
+        (self.root / '.env').write_text('SERVER_LANGUAGE=java\n')
+        self.assertEqual(selected(), 'java')
+        self.assertEqual(selected('rust'), 'rust')
+        self.assertEqual(selected(''), 'go')
+        (self.root / '.env').write_text('SERVER_LANGUAGE=\n')
+        self.assertEqual(selected(), 'go')
+
+    def test_default_build_dispatches_only_the_go_artifact(self):
+        output = subprocess.check_output(['bash', '-euc', """
+            unset SERVER_LANGUAGE
+            source "$1"
+            docker() { printf '%s\\n' "$*"; }
+            release_build_backend "$2"
+        """, '_', ROOT / 'release/lib/release-config.sh', self.root], text=True)
+        self.assertEqual(len(output.splitlines()), 1)
+        self.assertIn('--build-arg SERVER_LANGUAGE=go ', output)
+        self.assertIn('--build-context server-base=../../myscoutee-base/server/go ', output)
+        self.assertIn('type=local,dest=app/go/build/libs', output)
 
     def test_additional_languages_need_a_matching_project_and_recipe(self):
         for lang in ('python', 'nodejs', 'dotnet', 'php'):

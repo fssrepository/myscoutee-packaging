@@ -20,10 +20,9 @@ From this repository, create the local dependency artifact with
 `npm pack --pack-destination build/repository`. `npm test` verifies the packed
 package independently for both product configurations. Publishing is separate.
 
-The release builder resolves the frontend from the application's
-`submodule.frontend.path` in `.gitmodules`. For an external checkout set
-`MYSCOUTEE_FRONTEND_DIR` to its absolute path. Standalone fixtures without
-submodules use `frontend/`.
+The release builder uses `angular/` under the application's
+`submodule.frontend.path` or `frontend/angular/` for embedded frontends.
+Set `MYSCOUTEE_FRONTEND_DIR` to the absolute Angular workspace to override it.
 
 Production image builds use `MYSCOUTEE_COMPATIBLE_PACKAGE_VERSIONS` from the
 environment or the application's `config/ci/project.json`. Set it explicitly

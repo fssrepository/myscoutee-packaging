@@ -1,12 +1,68 @@
 {
   "accounts": [
+    "/api/auth/demo-users",
+    "/api/auth/eligibility",
     "/api/auth/facebook/data-deletion",
-    "/api/auth/facebook/data-deletion/status"
+    "/api/auth/facebook/data-deletion/status",
+    "/api/auth/me",
+    "/api/auth/me/delete",
+    "/api/auth/me/logout",
+    "/api/auth/me/profile",
+    "/api/auth/me/profile-ext",
+    "/api/auth/me/realtime/long-poll",
+    "/api/auth/session/login"
+  ],
+  "chat": [
+    "/api/activities/chats",
+    "/api/activities/chats/contact",
+    "/api/activities/chats/devices",
+    "/api/activities/chats/page",
+    "~^/api/activities/chats/[^/]+/header\\-sync$",
+    "~^/api/activities/chats/[^/]+/members/page$",
+    "~^/api/activities/chats/[^/]+/messages$",
+    "~^/api/activities/chats/[^/]+/messages/[^/]+/attachments$",
+    "~^/api/activities/chats/[^/]+/messages/[^/]+/delete$",
+    "~^/api/activities/chats/[^/]+/messages/[^/]+/edit$",
+    "~^/api/activities/chats/[^/]+/messages/[^/]+/pin$",
+    "~^/api/activities/chats/[^/]+/messages/[^/]+/reaction$",
+    "~^/api/activities/chats/by\\-id/[^/]+$"
   ],
   "email": [
     "/api/operator/email-configuration",
     "/api/public/email/unsubscribe",
     "/api/public/email/unsubscribe/status"
+  ],
+  "help": [
+    "/api/explanation/active",
+    "/api/help/active",
+    "/api/privacy/active",
+    "/api/privacy/consents",
+    "/api/terms/active"
+  ],
+  "integrations": [
+    "/api/admin-client/v1/overview",
+    "/api/admin/client-api/settings",
+    "/api/admin/client-api/tokens",
+    "/api/integrations/mcp/authorization",
+    "/api/integrations/mcp/clients",
+    "/api/integrations/mcp/consent",
+    "/api/integrations/mcp/settings",
+    "/api/integrations/settings",
+    "/api/integrations/tokens",
+    "/api/integrations/v1/chats",
+    "/api/integrations/v1/connect",
+    "/api/integrations/v1/mcp/events",
+    "/api/integrations/v1/mcp/events/subscribe",
+    "/api/integrations/v1/mcp/events/unsubscribe",
+    "/api/integrations/v1/notifications",
+    "/api/integrations/v1/query/admin/overview",
+    "/api/mcp/oauth/metadata",
+    "/api/mcp/oauth/resource",
+    "~^/api/admin/client\\-api/tokens/[^/]+$",
+    "~^/api/integrations/mcp/clients/[^/]+$",
+    "~^/api/integrations/tokens/[^/]+$",
+    "~^/api/integrations/v1/chats/[^/]+$",
+    "~^/api/integrations/v1/chats/[^/]+/messages$"
   ],
   "media": [
     "/api/media/audio",
@@ -21,5 +77,21 @@
     "/api/notifications/preferences",
     "/api/notifications/sync",
     "~^/api/notifications/[^/]+/read$"
+  ],
+  "platform": [
+    "/api/deployment/configuration",
+    "/api/deployment/configuration/firebase-config",
+    "/api/operator/configuration",
+    "/api/operator/configuration/firebase/activate",
+    "/api/operator/configuration/tests",
+    "/api/operator/configuration/tls",
+    "/api/operator/configuration/tls/tests",
+    "/api/operator/updates",
+    "/api/operator/updates/releases",
+    "~^/api/operator/configuration/tls/jobs/[^/]+$",
+    "~^/api/operator/updates/jobs/[^/]+$",
+    "~^/api/operator/updates/jobs/[^/]+/events$",
+    "~^/api/operator/updates/jobs/[^/]+/rollback$",
+    "~^/api/operator/updates/releases/[^/]+$"
   ]
 }
