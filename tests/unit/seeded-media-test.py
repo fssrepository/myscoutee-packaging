@@ -99,11 +99,42 @@ class SeededMedia(unittest.TestCase):
         self.migrate('retire')
         self.assertIn(self.row['previousKey'], self.store.objects)
 
+    def test_versioned_webp_is_retired_only_after_replacement(self):
+        previous = 'images/system/room/v1/large.webp'
+        self.store.objects[previous] = (self.old, 'image/webp')
+        self.write_manifest([{**self.row, 'previousKey': previous}])
+        self.migrate('prepare')
+        self.assertIn(previous, self.store.objects)
+        self.migrate('retire')
+        self.migrate('retire')
+        self.assertEqual(self.store.writes, [('put', self.row['key']), ('remove', previous)])
+
+    def test_never_retire_a_replacement_key(self):
+        self.write_manifest([{**self.row, 'previousKey': self.row['key']}])
+        with self.assertRaises(ValueError):
+            self.migrate('prepare')
+        self.assertEqual(self.store.writes, [])
+
     def test_all_inputs_validated_before_any_object_write(self):
         self.write_manifest([self.row, {**self.row, 'key': 'images/system/missing.webp'}])
         with self.assertRaises(FileNotFoundError):
             self.migrate('prepare')
         self.assertEqual(self.store.writes, [])
+
+    def test_stable_key_replaces_only_the_shipped_bytes_once(self):
+        key = self.row['key']
+        shipped = b'RIFF0000WEBPprevious'
+        self.write_manifest([{**self.row, 'replaceSha256': hashlib.sha256(shipped).hexdigest()}])
+        self.store.objects[key] = (b'custom', 'image/webp')
+        with self.assertRaises(RuntimeError):
+            self.migrate('prepare')
+        self.assertEqual(self.store.writes, [])
+        self.store.objects[key] = (shipped, 'image/webp')
+        self.migrate('prepare')
+        self.migrate('prepare')
+        self.migrate('retire')
+        self.assertEqual(self.store.objects[key], (self.new, 'image/webp'))
+        self.assertEqual(self.store.writes, [('put', key), ('remove', self.row['previousKey'])])
 
     def test_checksum_and_unsafe_path_rejected_without_store(self):
         for change in [{'key': 'images/system/../upload.webp'}, {'sha256': '0' * 64}]:

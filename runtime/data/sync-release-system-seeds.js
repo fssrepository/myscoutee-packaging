@@ -2,8 +2,12 @@
 const fs = require('fs');
 const directory = process.env.MYSCOUTEE_MIGRATION_SEED_DIRECTORY || '/docker-entrypoint-initdb.d/myscoutee_db';
 const configuration = db.deploymentConfigurations.findOne({_id:'deployment-configuration'});
-if (configuration && configuration.schemaVersion !== '1.6.0') throw new Error('Migrate the configuration before loading seeds.');
-const selection = JSON.parse(fs.readFileSync(process.env.MYSCOUTEE_MIGRATION_DIRECTORY + '/release-system-seeds.json', 'utf8'));
+const migrations = process.env.MYSCOUTEE_MIGRATION_DIRECTORY;
+const latest = fs.readdirSync(migrations, {withFileTypes: true})
+    .filter(entry => entry.isDirectory() && /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(entry.name))
+    .map(entry => entry.name).sort((a, b) => a.localeCompare(b, 'en', {numeric: true})).pop();
+if (!latest || configuration?.schemaVersion !== latest) throw new Error('Migrate the configuration before loading seeds.');
+const selection = JSON.parse(fs.readFileSync(migrations + '/release-system-seeds.json', 'utf8'));
 if (!Array.isArray(selection) || !selection.length || selection.length > 64
         || selection.some(row => Object.keys(row).sort().join(',') !== 'collection,replace'
           || !/^[A-Za-z][A-Za-z0-9_]*$/.test(row.collection) || typeof row.replace !== 'boolean')

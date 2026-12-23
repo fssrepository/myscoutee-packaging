@@ -414,16 +414,17 @@ jq -e '
     and ((.adminEmails // []) | length == 0))
 ' "${PACKAGED_PRODUCTION_SEED}/appSettings.json" >/dev/null \
   || fail "production app settings contain a packaged administrator"
-jq -e '
+schema="$(jq -er '.partialData.requiredMigration | split("/")[0]' "$REPO_ROOT/config/packaging/release/settings.json")"
+jq -e --arg schema "$schema" '
   type == "array"
   and length == 1
   and .[0]._id == "deployment-configuration"
-  and .[0].schemaVersion == "1.6.0"
+  and .[0].schemaVersion == $schema
   and .[0].privacyContact.dataControllerName == ""
   and .[0].privacyContact.privacyContactEmail == ""
   and .[0].integration.publicBaseUrl == null
 ' "${PACKAGED_PRODUCTION_SEED}/deploymentConfigurations.json" >/dev/null \
-  || fail "production deployment configuration is not schema v5 with privacy and Integration URL empty"
+  || fail "production deployment configuration has incorrect schema or populated privacy or Integration URL fields"
 jq -e '
   [
     .[]

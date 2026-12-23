@@ -1,6 +1,6 @@
 {
   "name": "@fssrepository/myscoutee-packaging",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "Shared MyScoutee Debian release and operator client tools",
   "license": "AGPL-3.0-only",
   "type": "module",

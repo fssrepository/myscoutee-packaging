@@ -8,11 +8,14 @@ const source = fs.readFileSync(new URL('build/scripts/sync-release-system-seeds.
 const testCase = JSON.parse(fs.readFileSync(new URL('config/packaging/tests/release-seeds.json', root), 'utf8'));
 const native = JSON.parse(fs.readFileSync(new URL('build/scripts/release-system-seeds.json', root), 'utf8'));
 const minimal = native.filter(row => testCase.minimalCollections.includes(row.collection));
-function run(selection) {
+function run(selection, schemaVersion = '1.10.0') {
   const reads = [], writes = [];
   vm.runInNewContext(source, {
     process: {env: {MYSCOUTEE_MIGRATION_DIRECTORY:'/migrations', MYSCOUTEE_MIGRATION_SEED_DIRECTORY:'/seeds'}},
-    require: name => { assert.equal(name, 'fs'); return {readFileSync(path) {
+    require: name => { assert.equal(name, 'fs'); return {readdirSync(path) {
+      assert.equal(path, '/migrations');
+      return ['1.10.0', '1.9.0', 'README.md'].map(name => ({name, isDirectory: () => true}));
+    }, readFileSync(path) {
       reads.push(path);
       return JSON.stringify(path === '/migrations/release-system-seeds.json' ? selection : [{_id:'existing', value:'release'}]);
     }}; },
@@ -20,12 +23,13 @@ function run(selection) {
       assert.equal(options?.relaxed, false, 'Preserve BSON types such as the i18n bundle timestamp');
       return JSON.parse(raw);
     }}, print() {},
-    db: {deploymentConfigurations:{findOne:()=>({schemaVersion:'1.6.0'})}, getCollection(name) {
+    db: {deploymentConfigurations:{findOne:()=>({schemaVersion})}, getCollection(name) {
       return {bulkWrite(operations, options) {writes.push({name,operations,options});}};
     }},
   });
   return JSON.parse(JSON.stringify({reads,writes}));
 }
+assert.throws(() => run(native, '1.9.0'), /Migrate the configuration/);
 for (const selection of [native, minimal]) {
   const {reads,writes} = run(selection);
   assert.equal(reads.length, selection.length + 1);

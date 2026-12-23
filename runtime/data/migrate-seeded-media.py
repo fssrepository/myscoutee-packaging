@@ -80,9 +80,10 @@ def migrate(phase, manifest, media_root, store=None):
             if not re.fullmatch(r'images/system/[a-zA-Z0-9_./-]+', value) or any(
                     part in ('', '.', '..') for part in value.split('/')):
                 raise ValueError('Only exact package-owned system image keys are allowed')
-        if ('previousKey' in row and not row['previousKey'].endswith('.png')) or not row['key'].endswith('.webp'):
-            raise ValueError('Expected a PNG-to-WebP package upgrade')
-        for key in ('sha256', *(['previousSha256'] if 'previousKey' in row else [])):
+        if ('previousKey' in row and not row['previousKey'].endswith(('.png', '.webp'))) or not row['key'].endswith('.webp'):
+            raise ValueError('Expected a PNG or WebP source and a WebP replacement')
+        for key in ('sha256', *(['previousSha256'] if 'previousKey' in row else []),
+                    *(['replaceSha256'] if 'replaceSha256' in row else [])):
             if not re.fullmatch(r'[0-9a-f]{64}', row[key]):
                 raise ValueError('Invalid package image checksum')
         source = media_root / row['key']
@@ -93,6 +94,8 @@ def migrate(phase, manifest, media_root, store=None):
                 or content[:4] != b'RIFF' or content[8:12] != b'WEBP'):
             raise ValueError('Packaged WebP does not match its recorded checksum/type')
         sources.append((row, source))
+    if {row['key'] for row in rows}.intersection(row.get('previousKey') for row in rows):
+        raise ValueError('Cannot retire a replacement key')
     if phase == 'check-inputs':
         return
     if store is None:
@@ -101,10 +104,12 @@ def migrate(phase, manifest, media_root, store=None):
         previous = store.stat(row['previousKey']) if 'previousKey' in row else None
         previous_matches = previous is None or store.sha256(row['previousKey'], previous) == row['previousSha256']
         if phase == 'prepare' and not previous_matches:
-            raise RuntimeError('Customized package PNG retained; resolve its references before migration')
+            raise RuntimeError('Customized package image retained; resolve its references before migration')
         current = store.stat(row['key'])
-        valid = current is not None and store.sha256(row['key'], current) == row['sha256']
-        if current is not None and not valid:
+        digest = store.sha256(row['key'], current) if current is not None else None
+        valid = digest == row['sha256']
+        # A stable key may already hold the original package image on upgrade.
+        if current is not None and not valid and digest != row.get('replaceSha256'):
             raise RuntimeError('Customized replacement key retained; refusing to overwrite it')
         correct_type = current is not None and current.get('metadata', {}).get('Content-Type') == 'image/webp'
         if (not valid or not correct_type) and phase == 'prepare':
@@ -112,7 +117,7 @@ def migrate(phase, manifest, media_root, store=None):
             current = store.stat(row['key'])
             valid = current is not None and store.sha256(row['key'], current) == row['sha256']
         if not valid or current.get('metadata', {}).get('Content-Type') != 'image/webp':
-            raise RuntimeError('Replacement WebP must be stored and verified before references/PNG retirement')
+            raise RuntimeError('Replacement WebP must be stored and verified before retiring its predecessor')
         if phase == 'retire':
             if previous is not None:
                 if previous_matches:

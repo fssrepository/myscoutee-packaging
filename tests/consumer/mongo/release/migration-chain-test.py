@@ -9,6 +9,8 @@ directory = root / 'config/packaging/migrations'
 sources = {str(f.relative_to(directory)): f.read_text() for f in directory.rglob('*')
            if f.suffix in ('.js', '.json')}
 print('const sources = ' + json.dumps(sources) + ';')
+versions = sorted((f.parent.name for f in directory.glob('*/migrate.js')), key=lambda v: tuple(map(int, v.split('.'))))
+print('const versions = ' + json.dumps(versions) + ';')
 print('const runner = ' + json.dumps((root / 'build/scripts/run-data-migrations.js').read_text()) + ';')
 print(r"""
 const fs = require('fs');
@@ -65,14 +67,14 @@ try {
     const receipt = target.schemaMigrations.findOne({_id: '1.6.0'});
     check(receipt && receipt.sha256.length === 64 && receipt.seedSha256.length === 64, 'missing hashes');
     check(target.schemaMigrations.findOne({_id:'005-old'}).sha256 === 'preserve', 'old history changed');
-    check(config().schemaVersion === '1.6.0' && config().branding.productName === 'Retained operator'
-          && config().version === 14, 'operator configuration mismatch');
+    check(config().schemaVersion === versions.at(-1) && config().branding.productName === 'Retained operator'
+          && config().version === 13 + versions.length, 'operator configuration mismatch');
     const before = EJSON.stringify(config());
     run();
     check(EJSON.stringify(config()) === before, 'repeat changed configuration');
     target.deploymentConfigurations.updateOne(key, {$set: {schemaVersion:'1.5.2'}});
     run();
-    check(config().schemaVersion === '1.6.0' &&
+    check(config().schemaVersion === versions.at(-1) &&
         EJSON.stringify(receipt) === EJSON.stringify(target.schemaMigrations.findOne({_id:'1.6.0'})),
         'interruption after receipt did not resume');
     for (const name of ['1.6.0/migrate.js','1.6.0/seeds/runtime-indexes.json','1.6.0/seeds/server-i18n.json']) {
