@@ -57,11 +57,8 @@ state_root="$(jq -r '.stateDirectory' <<< "$client_policy")"
 # Keep the existing Compose service and rollback history on a pre-rename DEB.
 # Image identity and compatibility are still checked against the new policy.
 compose_service="$(docker inspect "$container" | jq -er '.[0].Config.Labels["com.docker.compose.service"]')"
-if [[ "$compose_service" != "$service" ]]; then
-  [[ "$service" == server && "$compose_service" == profilemanagement && "$image_var" == MYSCOUTEE_PRODUCTION_IMAGE ]] \
-    || fail 'Container is not the selected Compose service.'
-fi
-service_state="$state_root/$(jq -r --arg service "$compose_service" '.stateDirectory // ("temporary-images/" + $service)' <<< "$service_policy")"
+service_state="$(release_project_service_state "$service_policy" "$state_root" "$compose_service")" \
+  || fail 'Container is not the selected Compose service.'
 if [[ -n "$frontend_version_file" ]]; then
   state_dir="${MYSCOUTEE_TEMP_IMAGE_STATE_DIR:-${MYSCOUTEE_TEMP_FRONTEND_STATE_DIR:-$service_state}}"
 else
@@ -246,15 +243,17 @@ candidate_labels="$(docker image inspect "$target_id" | jq -er '.[0].Config.Labe
 [[ "$(jq -er '."io.myscoutee.service"' <<< "$candidate_labels")" == "$label_service" ]] || fail 'Image belongs to another service.'
 image_version="$(jq -er '."io.myscoutee.package-version"' <<< "$candidate_labels")"
 [[ "$image_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-qa\.[0-9]+)?$ ]] || fail 'Invalid image release version.'
-if [[ "$label_service" == server && -n "$(release_project_suffix "$RELEASE_PRODUCT_VERSION")" ]]; then
-  [[ "$(jq -er '."io.myscoutee.server-language"' <<< "$candidate_labels")" == "$RELEASE_PROJECT_LANGUAGE" ]] || fail 'Server image belongs to another build language.'
-fi
 if [[ "$image_version" != "$RELEASE_PRODUCT_VERSION" ]]; then
-  # Cross-version image updates require the publisher to explicitly qualify
-  # the installed host package. This does not run migrations or replace DEB files.
+  # The publisher must qualify the installed DEB or the active patch line.
   compatible_versions="$(jq -r '."io.myscoutee.compatible-package-versions" // ""' <<< "$candidate_labels")"
   [[ "$compatible_versions" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-qa\.[0-9]+)?(,[0-9]+\.[0-9]+\.[0-9]+(-qa\.[0-9]+)?)*$ ]] || fail 'Image is for a different package version without explicit compatibility.'
-  [[ ",$compatible_versions," == *",${RELEASE_PRODUCT_VERSION},"* ]] || fail 'Installed package is not in the image compatibility list.'
+  if [[ ",$compatible_versions," != *",${RELEASE_PRODUCT_VERSION},"* ]]; then
+    base="${image_version%.*}.0"
+    [[ ",$compatible_versions," == *",$base,"* ]] &&
+      dpkg --compare-versions "$RELEASE_PRODUCT_VERSION" lt "$base" &&
+      release_project_applied_patch "$image_version" "$version" "$service_policy" "$state_root" "$server" "$current_id" "$state" \
+      || fail 'Neither the installed package nor an applied patch matches the image compatibility list.'
+  fi
 fi
 if [[ -n "$frontend_version_file" ]]; then
   probe_container="$(docker create --entrypoint /bin/true "$target_id")"

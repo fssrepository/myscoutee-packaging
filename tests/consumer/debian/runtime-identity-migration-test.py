@@ -75,6 +75,14 @@ sha256sum -c /tmp/hashes
 rm /tmp/systemctl-trace
 bash /test/preinst upgrade 1.4.0
 test ! -e /tmp/systemctl-trace
+mkdir -p "$PACKAGE_ROOT/server"
+printf 'services:\n  profilemanagement:\n' > "$PACKAGE_ROOT/server/docker-compose-prod.yml"
+bash /test/preinst upgrade 1.5.0
+grep -Fxq 'stop myscoutee-template.service' /tmp/systemctl-trace
+rm /tmp/systemctl-trace
+printf 'services:\n  server:\n' > "$PACKAGE_ROOT/server/docker-compose-prod.yml"
+bash /test/preinst upgrade 1.6.0-go
+test ! -e /tmp/systemctl-trace
 printf 'PASS: real account migration, content/modes, scoped ownership, collision rejection, worker gate and interruption retry\n'
 """
 with tempfile.TemporaryDirectory(prefix='runtime-identity-test-') as temp:

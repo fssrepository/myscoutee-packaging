@@ -211,10 +211,13 @@ existing payload, then configured with APT dependency repair and
 For a GitHub Release, download the DEB, the matching package manifest and
 the release public key. From 1.6.0 the manifest includes the same language
 suffix as the DEB, for example `myscoutee-release_1.6.0-java.json`. Earlier
-manifests use `myscoutee-release_<version>.json`. Use the signed installer
-once to move an unsuffixed Java installation to the Java variant. The
-installer checks the installed language before uploading the package.
-Subsequent updates and rollbacks must use that same language.
+manifests use `myscoutee-release_<version>.json`.
+The selected package determines the server language.
+An upgrade can switch languages, including from an older unsuffixed package.
+Downgrade checks compare product versions without the language suffix.
+When crossing the 1.6.0 boundary, the installer stops the old service after
+the upload so that its Compose file can remove the former `profilemanagement`
+container before the new `server` service takes its name.
 
 Configure `RELEASE_MANIFEST_PATH`,
 `RELEASE_PUBLIC_KEY_PATH`, and the complete
@@ -318,9 +321,14 @@ automatically.
 
 ### Cross-version container-only updates
 
-An image from a newer application release is accepted only when its publisher
-labels explicitly list the installed host package in
-`io.myscoutee.compatible-package-versions` (comma-separated exact versions).
+The publisher lists exact package versions in
+`io.myscoutee.compatible-package-versions`. The usual match is the installed
+DEB. A patch can also continue an existing patch line on an older DEB when
+its publisher lists the line's `x.y.0` base. The applied update receipt must
+match the service, project, installed package and active image ID. The image
+must carry the same major and minor version as the candidate and a nonzero
+patch number no higher than the candidate's. For example, an applied
+`1.6.1` hotfix can advance to `1.6.2` while a plain `1.5.0` cannot.
 `io.myscoutee.package-version` and frontend `app-version.json` must describe the
 new image release. The installed DEB version remains unchanged. Complete and
 verify that release's documented data migrations/system-seed synchronization

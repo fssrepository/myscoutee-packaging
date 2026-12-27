@@ -21,6 +21,9 @@ for (const file of files) {
     data[name].set(JSON.stringify(row._id), row);
   }
 }
+const serverFile = new URL('../server-i18n.json', directory);
+const serverMessages = JSON.parse(fs.readFileSync(serverFile, 'utf8'));
+for (const row of serverMessages) data.i18n_messages.set(JSON.stringify(row._id), row);
 function run(changes = {}, selected = files) {
   const calls = [];
   const collection = name => ({countDocuments(query) {
@@ -38,12 +41,15 @@ function run(changes = {}, selected = files) {
     require(name) {
       assert.equal(name,'fs');
       return {readdirSync:()=>selected, readFileSync:path=>
-        fs.readFileSync(new URL(path.split('/').at(-1), directory),'utf8')};
+        fs.readFileSync(path === '/docker-entrypoint-initdb.d/server-i18n.json'
+          ? serverFile : new URL(path.split('/').at(-1), directory),'utf8')};
     }
   });
   return new Set(calls);
 }
 assert.deepEqual(run(), new Set(Object.keys(data)));
+assert.throws(() => run({i18n_messages: [...data.i18n_messages.values()]
+  .filter(row => row._id !== serverMessages[0]._id)}), /Incomplete Explore seed collection: i18n_messages/);
 for (const [name, rows] of Object.entries(data)) {
   const values = [...rows.values()];
   if (values.length) {

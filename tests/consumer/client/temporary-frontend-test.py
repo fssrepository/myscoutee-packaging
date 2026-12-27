@@ -19,7 +19,8 @@ if a[:2]==['compose','version']:print('Docker Compose v2.39.0')
 elif a[0]=='inspect':print(json.dumps([{'Image':c['current'],'State':{'Status':c.get('status','running'),'ExitCode':c.get('exitCode',0),'OOMKilled':c.get('oomKilled',False),'Health':{'Status':c.get('health','healthy')}},'Config':{'Labels':{'com.docker.compose.project':'server','com.docker.compose.service':os.environ.get('MOCK_COMPOSE_SERVICE','nginx'),'com.docker.compose.project.working_dir':server,'com.docker.compose.project.config_files':server+'/'+os.environ.get('MOCK_PRIMARY_COMPOSE','docker-compose-prod.yml')+os.environ.get('MOCK_OVERLAY','')}}}]))
 elif a[:2]==['image','inspect']:
  image=old if a[2]==old else new
- print(json.dumps([{'Id':image,'Os':'linux','Architecture':'amd64','Config':{'Labels':{'io.myscoutee.service':os.environ.get('MOCK_SERVICE','nginx'),'io.myscoutee.package-version':os.environ.get('MOCK_VERSION','1.0.0'),'io.myscoutee.compatible-package-versions':os.environ.get('MOCK_COMPATIBLE',''),'io.myscoutee.upstream-reference':(os.environ.get('MOCK_UPSTREAM','mongo:8.0.4') if image==new else 'mongo:8.0.4')}}}]))
+ version=os.environ.get('MOCK_ACTIVE_VERSION','1.0.0') if image==old else os.environ.get('MOCK_VERSION','1.0.0')
+ print(json.dumps([{'Id':image,'Os':'linux','Architecture':'amd64','Config':{'Labels':{'io.myscoutee.service':os.environ.get('MOCK_SERVICE','nginx'),'io.myscoutee.package-version':version,'io.myscoutee.compatible-package-versions':os.environ.get('MOCK_COMPATIBLE',''),'io.myscoutee.upstream-reference':(os.environ.get('MOCK_UPSTREAM','mongo:8.0.4') if image==new else 'mongo:8.0.4')}}}]))
 elif a[0]=='pull':print('Pulled trusted digest')
 elif a[0]=='create':print('probe-container')
 elif a[0]=='rm':pass
@@ -110,6 +111,59 @@ class TemporaryFrontendTest(unittest.TestCase):
   for allowed in ['1.0.01','1.0.1','1.0.0,*']:
    self.run_helper('install',REF,ok=False,MOCK_VERSION='1.0.2',MOCK_COMPATIBLE=allowed)
    self.assertEqual(json.loads(self.mock.read_text())['current'],OLD)
+ def test_follow_up_patch_uses_the_applied_service_release_without_relabelling_the_deb(self):
+  (self.bin/'dpkg-query').write_text('#!/bin/sh\necho 1.5.0\n')
+  state=self.root/'state/state.json'
+  previous=REF[:-64]+'4'*64
+  setting='NGINX_PRODUCTION_IMAGE='+previous
+  (self.server/'.env').write_text(setting+'\n')
+  candidate=dict(MOCK_VERSION='1.6.2',MOCK_COMPATIBLE='1.6.0',MOCK_ACTIVE_VERSION='1.6.1')
+  self.run_helper('install',REF,ok=False,**candidate)
+  receipt=dict(phase='applied',version='1.5.0',service='nginx',project='server',targetId=OLD,
+               reference=previous,targetSetting=setting,envFile=str(self.server/'.env'))
+  state.write_text(json.dumps(receipt))
+  for bad in ['1.5.2','1.6.0','1.6.1-qa.1','1.6.3','1.60.1','2.6.1']:
+   self.run_helper('install',REF,ok=False,**{**candidate,'MOCK_ACTIVE_VERSION':bad})
+  for bad in [dict(service='server'),dict(phase='rolled-back'),dict(version='1.4.0'),dict(targetId=NEW)]:
+   state.write_text(json.dumps({**receipt,**bad}))
+   self.run_helper('install',REF,ok=False,**candidate)
+  state.write_text(json.dumps(receipt))
+  self.run_helper('install',REF,ok=False,**{**candidate,'MOCK_COMPATIBLE':'1.7.0'})
+  self.assertNotIn('"up"',self.log.read_text())
+  self.run_helper('install',REF,**candidate)
+  self.assertEqual(json.loads(state.read_text())['version'],'1.5.0')
+  self.assertEqual(json.loads(self.mock.read_text())['current'],NEW)
+  self.run_helper('rollback')
+  self.assertEqual(json.loads(self.mock.read_text())['current'],OLD)
+  self.assertEqual((self.server/'.env').read_text(),setting+'\n')
+ def test_preflight_checks_each_active_image_before_migration(self):
+  policy=ROOT/'config/packaging/release-project.json'
+  product=json.loads(policy.read_text())
+  images={image['service']:image for image in product['images']}
+  script='''
+source "$1/client-project.sh"
+source "$1/remote-transport.sh"
+RELEASE_PROJECT_POLICY="$2"
+policy="$(release_project_client_service "$3")"
+command="$(remote_transport_quote_command bash -ec "$(release_project_patch_probe)" _ "$4" "$5" "$policy" "$6" "$MYSCOUTEE_SERVER_DIR")"
+sh -c "$command"
+'''
+  for item in product['clientTools']['services']:
+   if 'imageService' not in item:continue
+   service=item['name']
+   compose='profilemanagement' if service=='server' else service
+   receipt=self.root/item.get('stateDirectory','temporary-images/'+compose)/'state.json'
+   receipt.parent.mkdir(parents=True)
+   key=images[item['imageService']]['environment']
+   for deb,active,target in [('1.5.0','1.6.1','1.6.2'),('2.9.0-go','2.10.9','2.10.10')]:
+    with self.subTest(service=service,target=target):
+     receipt.write_text(json.dumps(dict(phase='applied',version=deb,service=service,project='server',
+                                      targetId=OLD,reference=REF,targetSetting=key+'='+REF)))
+     args=['bash','-ec',script,'_',str(HELPER.parent),str(policy),service,target,deb,str(self.root)]
+     env={**self.env,'MOCK_COMPOSE_SERVICE':compose,'MOCK_SERVICE':item['imageService'],'MOCK_ACTIVE_VERSION':active}
+     self.assertEqual(subprocess.run(args,env=env).returncode,0)
+     self.assertNotEqual(subprocess.run(args,env={**env,'MOCK_SERVICE':'other'}).returncode,0)
+  self.assertNotIn('"up"',self.log.read_text())
  def test_cross_version_frontend_must_match_its_release(self):
   self.run_helper('install',REF,ok=False,MOCK_VERSION='1.0.2',MOCK_COMPATIBLE='1.0.0',MOCK_CONTENT_VERSION='1.0.0')
   self.assertEqual(json.loads(self.mock.read_text())['current'],OLD)
@@ -124,7 +178,9 @@ class TemporaryFrontendTest(unittest.TestCase):
   self.run_helper('rollback');self.assertEqual(json.loads(self.mock.read_text())['current'],OLD)
  def test_each_runtime_service_is_scoped_and_preserves_overlays(self):
   generic=HELPER.with_name('install-temporary-image.sh')
-  cases=[('server','MYSCOUTEE_PRODUCTION_IMAGE','server'),('mongodb','MONGO_IMAGE','mongodb'),('redis','REDIS_IMAGE','redis'),('minio','MINIO_PRODUCTION_IMAGE','minio'),('registry','REGISTRY_DEMO_IMAGE','registry-demo'),('payment-simulator','PAYMENT_SIMULATOR_IMAGE','payment-simulator')]
+  cases=[('server','MYSCOUTEE_PRODUCTION_IMAGE','server'),('mongodb','MONGO_IMAGE','mongodb'),('redis','REDIS_IMAGE','redis'),('minio','MINIO_PRODUCTION_IMAGE','minio')]
+  if json.loads((ROOT/'config/packaging/release-project.json').read_text())['packageName']=='myscoutee':
+   cases.extend([('registry','REGISTRY_DEMO_IMAGE','registry-demo'),('payment-simulator','PAYMENT_SIMULATOR_IMAGE','payment-simulator')])
   overlay=self.server/'docker-compose.replicaset.yml';overlay.write_text('existing overlay')
   for service,var,label in cases:
    with self.subTest(service=service):

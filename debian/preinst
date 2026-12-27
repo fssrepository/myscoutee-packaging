@@ -8,7 +8,14 @@ TARGET_GID=@RUNTIME_GID@
 account="${PACKAGE_NAME}-runtime"
 [[ "${1:-}" == upgrade || "${1:-}" == install ]] || exit 0
 getent passwd "$account" >/dev/null || exit 0
-[[ "$(id -u "$account")" != "$TARGET_UID" || "$(id -g "$account")" != "$TARGET_GID" ]] || exit 0
+if [[ "$(id -u "$account")" == "$TARGET_UID" && "$(id -g "$account")" == "$TARGET_GID" ]]; then
+  # The old Compose file can still remove profilemanagement. Once unpacked,
+  # the new server service would collide with its retained container name.
+  if [[ "$1" == upgrade ]] && grep -q '^  profilemanagement:' "/opt/$PACKAGE_NAME/server/docker-compose-prod.yml"; then
+    systemctl stop "${PACKAGE_NAME}.service"
+  fi
+  exit 0
+fi
 # A legacy worker retains its old numeric identity until it exits. This host
 # migration therefore uses the signed client installer, with no active worker.
 if systemctl is-active --quiet "${PACKAGE_NAME}-update.service"; then

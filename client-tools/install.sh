@@ -188,23 +188,18 @@ installed_version="$(
   remote_transport_run sh -c \
     "dpkg-query -W -f='\${Version}' '${RELEASE_PROJECT_NAME}' 2>/dev/null || true"
 )"
+installed_product=
 if [ -z "$installed_version" ]; then
   echo "Remote package state: fresh install"
-elif [ "$installed_version" = "$PACKAGE_VERSION" ]; then
-  echo "Remote package state: same-version reinstall (${installed_version})"
 else
+  installed_product="$(release_project_parse_deb "$installed_version" && printf '%s' "$RELEASE_PRODUCT_VERSION")" \
+    || fail "invalid installed Debian version"
   echo "Remote package state: ${installed_version} -> ${PACKAGE_VERSION}"
 fi
 
-if [ -n "$installed_version" ]; then
-  candidate_language="$RELEASE_PROJECT_LANGUAGE"
-  (release_project_parse_deb "$installed_version" && [ "$candidate_language" = "$RELEASE_PROJECT_LANGUAGE" ]) \
-    || fail "installed package version or server language does not match the candidate"
-fi
-
-if [ -n "$installed_version" ] \
-    && dpkg --compare-versions \
-      "$installed_version" gt "$PACKAGE_VERSION"; then
+# Language suffixes select a build. Only the product version orders upgrades.
+if [[ -n "$installed_product" ]] && dpkg --compare-versions \
+    "${installed_product/-/\~}" gt "${RELEASE_PRODUCT_VERSION/-/\~}"; then
   if ! is_truthy "$ALLOW_DOWNGRADE"; then
     fail "refusing downgrade ${installed_version} -> ${PACKAGE_VERSION}; set ALLOW_DOWNGRADE=true explicitly"
   fi
@@ -218,7 +213,7 @@ if is_truthy "$RUN_APT_UPDATE"; then
   remote_transport_run_root apt-get update
 fi
 
-if [ "$installed_version" = "$PACKAGE_VERSION" ]; then
+if [ "$installed_product" = "$RELEASE_PRODUCT_VERSION" ]; then
   echo "Refreshing same-version package payload..."
   remote_transport_run_root dpkg --unpack "$REMOTE_DEB_PATH"
   echo "Resolving dependencies and configuring package..."

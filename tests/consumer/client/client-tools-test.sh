@@ -234,13 +234,17 @@ check_variant() {
   fi
 }
 check_variant 1.5.2 1.6.0-java accepted
-check_variant 1.5.2 1.6.0-go rejected
+check_variant 1.5.0 1.6.0-go accepted
+check_variant 1.5.2 1.6.0-go accepted
 for language in java go rust python nodejs dotnet php; do
   check_variant "1.6.0-$language" "1.6.1-$language" accepted
   check_variant "1.6.1-$language" "1.6.0-$language" rejected
 done
-check_variant 1.6.0-go 1.6.1-rust rejected
-check_variant 1.6.0-rust 1.6.1-java rejected
+check_variant 1.6.0-go 1.6.1-rust accepted
+check_variant 1.6.0-rust 1.6.1-java accepted
+check_variant 1.6.0-rust 1.6.0-go accepted
+check_variant 1.6.1-go 1.6.0-rust rejected
+check_variant 1.6.0-invalid 1.7.0-go rejected
 
 SIGNED_REQUIRED_CONFIG="${TEST_ROOT}/signed-required.env"
 sed '/^ALLOW_UNSIGNED_LOCAL_PACKAGE=/d' \

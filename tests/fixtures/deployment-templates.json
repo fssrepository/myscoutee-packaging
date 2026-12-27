@@ -1,6 +1,6 @@
 {
   "myscoutee-backend": {
-    "myscoutee.env": "1fd04ad77fe5ef842dd03c2ff2625721c87d74e03ccbe7fa94724364710f64f3",
+    "myscoutee.env": "530b36029c2c30aa0e6a89597938192f1fa4b3e198a4899a92c036d98fdb0eda",
     "update-release-key.README": "d67deaa4949d450c011f07c2ddd450157d650f512d9d187d5cd91c645ed30a0b",
     "install-policy.json": "9ddc7d4400c689ee5427a3c2bee0412692084f4b3d84a69ccd12b2e41a4f48af",
     "myscoutee.secrets.env": "08c25c478cba8a62d274d371e66aa0e2f12ce4c460fe3ea5c00d39295bf214bc"
@@ -9,6 +9,6 @@
     "update-release-key.README": "fdd347a8e9b27dfae2c588dab829ea12630f3fa89bee35cff5da90ba09bee966",
     "myscoutee-template.secrets.env": "bee75776f7f9e410439f1bde33ea755b969ca18a9f100a1e86120b4e6cc0580f",
     "install-policy.json": "c1e537469c4fd6e5fda56404c38b581a6d218da7d08d4265d3b74347cd115e57",
-    "myscoutee-template.env": "c70435f1861ca673b8dc9a398ff8c68f520801dc183acc7d70e698f8891c6e2e"
+    "myscoutee-template.env": "27c316bf63fb8ecc55556c188d76b605786b256957121820356c6e9d3a983969"
   }
 }

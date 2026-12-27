@@ -65,3 +65,55 @@ release_project_client_service() {
   ' "$RELEASE_PROJECT_POLICY"
 }
 
+# The pre-rename API retains its Compose name and partial-update history.
+release_project_service_state() {
+  local policy="$1" root="$2" compose="$3"
+  jq -er --arg compose "$compose" --arg root "$root" '
+    select(.name == $compose or
+      (.name == "server" and $compose == "profilemanagement" and .environment == "MYSCOUTEE_PRODUCTION_IMAGE")) |
+    $root + "/" + (.stateDirectory // ("temporary-images/" + $compose))
+  ' <<< "$policy"
+}
+
+# A partial update changes the active image, not dpkg. Only a completed
+# update of this exact service can establish a patch line on an older DEB.
+# CI calls this read-only check before migration. The installer repeats it
+# under the service lock, where a deliberately stopped API is also valid.
+release_project_applied_patch() {
+  local target="$1" deb="$2" policy="$3" root="$4" directory="$5" locked_id="${6:-}" receipt="${7:-}"
+  local container info compose project image active label
+  [[ "$target" =~ ^[0-9]+\.[0-9]+\.[1-9][0-9]*$ ]] || return 1
+  container="$(jq -er .container <<< "$policy")" || return 1
+  label="$(jq -er .labelService <<< "$policy")" || return 1
+  info="$(docker inspect "$container" | jq -ec --arg dir "$directory" --arg id "$locked_id" '
+    .[0] | .Config.Labels as $l |
+    select($l["com.docker.compose.project.working_dir"] == $dir) |
+    select(if $id == "" then .State.Health.Status == "healthy" and .State.Status == "running" else .Image == $id end) |
+    {image:.Image, compose:$l["com.docker.compose.service"], project:$l["com.docker.compose.project"]}
+  ')" || return 1
+  image="$(jq -er .image <<< "$info")" || return 1
+  [[ "$image" =~ ^sha256:[a-f0-9]{64}$ ]] || return 1
+  compose="$(jq -er .compose <<< "$info")" || return 1
+  project="$(jq -er .project <<< "$info")" || return 1
+  if [[ -z "$receipt" ]]; then
+    receipt="$(release_project_service_state "$policy" "$root" "$compose")/state.json" || return 1
+  fi
+  [[ -f "$receipt" && ! -L "$receipt" ]] || return 1
+  jq -e --arg deb "$deb" --arg id "$image" --arg project "$project" --argjson policy "$policy" '
+    .phase == "applied" and .version == $deb and .targetId == $id and
+    .project == $project and .service == $policy.name and .targetSetting == ($policy.environment + "=" + .reference)
+  ' "$receipt" >/dev/null || return 1
+  active="$(docker image inspect "$image" | jq -er --arg service "$label" '
+    .[0].Config.Labels | select(.["io.myscoutee.service"] == $service) | .["io.myscoutee.package-version"]
+  ')" || return 1
+  [[ "$active" =~ ^[0-9]+\.[0-9]+\.[1-9][0-9]*$ && "${active%.*}" == "${target%.*}" ]] &&
+    dpkg --compare-versions "$active" le "$target"
+}
+
+# The target may still have the older client tools. Send only the read-only
+# check from this release and supply all deployment values as arguments.
+release_project_patch_probe() {
+  declare -f release_project_service_state release_project_applied_patch
+  printf '%s\n' 'release_project_applied_patch "$@"'
+}
+

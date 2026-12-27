@@ -218,12 +218,17 @@ const expectedByCollection = {};
 for (const file of files) {
   const name = file.slice(0, -5);
   const collection = name === "adminUsers" ? "users" : name;
-  const rows = EJSON.parse(fs.readFileSync(directory + "/" + file, "utf8"));
-  if (!Array.isArray(rows) || rows.some(row => row._id == null)) {
-    throw new Error("Invalid Explore seed file: " + file);
-  }
   if (!expectedByCollection[collection]) expectedByCollection[collection] = new Map();
-  for (const row of rows) expectedByCollection[collection].set(EJSON.stringify(row._id), row._id);
+  // mongo_import.sh upserts UI and server messages into the same collection.
+  const inputs = [directory + "/" + file];
+  if (name === "i18n_messages") inputs.push("/docker-entrypoint-initdb.d/server-i18n.json");
+  for (const input of inputs) {
+    const rows = EJSON.parse(fs.readFileSync(input, "utf8"));
+    if (!Array.isArray(rows) || rows.some(row => row._id == null)) {
+      throw new Error("Invalid Explore seed file: " + input);
+    }
+    for (const row of rows) expectedByCollection[collection].set(EJSON.stringify(row._id), row._id);
+  }
 }
 for (const [name, identifiers] of Object.entries(expectedByCollection)) {
   const collection = db.getCollection(name);
