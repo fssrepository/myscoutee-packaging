@@ -44,7 +44,7 @@ with tempfile.TemporaryDirectory(prefix='template-host-lifecycle-') as directory
                DPKG_MAINTSCRIPT_PACKAGE=f'{PACKAGE_NAME}', MYSCOUTEE_POSTRM_ENV_FILE=str(purge_env))
     executable(bin_dir/'systemctl', '#!/bin/sh\nprintf "systemctl %s\\n" "$*" >> "$HOST_TRACE"\n')
     executable(bin_dir/'rm', '#!/bin/sh\nprintf "rm %s\\n" "$*" >> "$HOST_TRACE"\n')
-    executable(bin_dir/'docker', f'#!/bin/sh\nprintf \'docker %s\n\' "$*" >> "$HOST_TRACE"\nif [ "$1" = images ]; then\n  printf \'%s\n\' {PACKAGE_NAME}-api:1.0.0-prod myscoutee-server:1.0.0-prod mongo:8.0.4 unrelated:1\nfi\n')
+    executable(bin_dir/'docker', f'#!/bin/sh\nprintf \'docker %s\n\' "$*" >> "$HOST_TRACE"\nif [ "$1" = images ]; then\n  printf \'%s\n\' {PACKAGE_NAME}-api:1.0.0-prod myscoutee-backend:1.0.0-prod mongo:8.0.4 unrelated:1\nfi\n')
     postrm = temp / 'postrm'
     run(['python3',str(ROOT/'config/packaging/node_modules/@fssrepository/myscoutee-packaging/release/build/render-debian.py'),str(ROOT/'packaging'),str(postrm)],env)
     run(['bash',str(postrm),'remove'],env)

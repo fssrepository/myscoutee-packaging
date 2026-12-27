@@ -1,6 +1,6 @@
 {
-  "myscoutee-backend": {
-    "myscoutee.env": "530b36029c2c30aa0e6a89597938192f1fa4b3e198a4899a92c036d98fdb0eda",
+  "myscoutee": {
+    "myscoutee.env": "ad50e7c3d516b961fc5a64b2e28fcccc2a05dff2bf2a63dd8357ae6737c9834e",
     "update-release-key.README": "d67deaa4949d450c011f07c2ddd450157d650f512d9d187d5cd91c645ed30a0b",
     "install-policy.json": "9ddc7d4400c689ee5427a3c2bee0412692084f4b3d84a69ccd12b2e41a4f48af",
     "myscoutee.secrets.env": "08c25c478cba8a62d274d371e66aa0e2f12ce4c460fe3ea5c00d39295bf214bc"

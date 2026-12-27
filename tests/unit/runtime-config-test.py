@@ -19,7 +19,7 @@ spec.loader.exec_module(staging)
 
 
 class RuntimeConfiguration(unittest.TestCase):
-    def fixture(self, product='myscoutee-backend'):
+    def fixture(self, product='myscoutee'):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         root = Path(temporary.name)
@@ -28,7 +28,7 @@ class RuntimeConfiguration(unittest.TestCase):
         return root
 
     def test_source_selection_is_exact_and_byte_preserving(self):
-        for product in ('myscoutee-backend', 'myscoutee-template'):
+        for product in ('myscoutee', 'myscoutee-template'):
             root = self.fixture(product)
             names = set(json.loads((root/'config/packaging/runtime-inputs.json').read_text())['files'])
             target = root/'build/scripts'
@@ -39,8 +39,8 @@ class RuntimeConfiguration(unittest.TestCase):
                 if name.endswith('.sh'):
                     for peer in re.findall(r'^source "\$\{SCRIPT_DIR\}/([^"$]+)"$', source.read_text(), re.M):
                         self.assertTrue((target/peer).is_file(), (product, name, peer))
-            self.assertEqual('ensure-deployment-identity.sh' in selected, product=='myscoutee-backend')
-            self.assertEqual('facebook-coming-soon.html' in selected, product=='myscoutee-backend')
+            self.assertEqual('ensure-deployment-identity.sh' in selected, product=='myscoutee')
+            self.assertEqual('facebook-coming-soon.html' in selected, product=='myscoutee')
 
     def test_projection_rejects_source_traversal_and_output_symlinks(self):
         root = self.fixture()

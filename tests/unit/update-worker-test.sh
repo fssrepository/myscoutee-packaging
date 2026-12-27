@@ -127,7 +127,7 @@ printf '%s\n' \
   '  "{{.Config.Image}}")' \
   '    case "${container}" in' \
   '      nginx) printf "%s\n" "myscoutee-nginx:${UPDATE_TEST_RELEASE_VERSION}-prod" ;;' \
-  '      myscoutee) printf "%s\n" "myscoutee-server:${UPDATE_TEST_RELEASE_VERSION}${UPDATE_TEST_VARIANT}-prod" ;;' \
+  '      myscoutee) printf "%s\n" "myscoutee-backend:${UPDATE_TEST_RELEASE_VERSION}${UPDATE_TEST_VARIANT}-prod" ;;' \
   '      minio) printf "%s\n" "myscoutee-minio:${UPDATE_TEST_RELEASE_VERSION}-prod" ;;' \
   '      registry-demo) printf "%s\n" "myscoutee-registry:${UPDATE_TEST_RELEASE_VERSION}-prod" ;;' \
   '      payment-simulator) printf "%s\n" "myscoutee-payment-simulator:${UPDATE_TEST_RELEASE_VERSION}-prod" ;;' \
@@ -351,7 +351,7 @@ jq -n \
       {
         service: "server",
         container: "myscoutee",
-        reference: ("myscoutee-server:" + $version + env.UPDATE_TEST_VARIANT + "-prod"),
+        reference: ("myscoutee-backend:" + $version + env.UPDATE_TEST_VARIANT + "-prod"),
         imageId: $apiId,
         contentFingerprint: $apiFingerprint
       },

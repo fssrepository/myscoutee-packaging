@@ -111,13 +111,13 @@ sudo bash install-temporary-image.sh status nginx
 sudo bash install-temporary-image.sh rollback nginx
 
 # Separate backend update, using its own verified digest:
-sudo bash install-temporary-image.sh install server   ghcr.io/fssrepository/myscoutee-server@sha256:REPLACE_WITH_VERIFIED_DIGEST
+sudo bash install-temporary-image.sh install server   ghcr.io/fssrepository/myscoutee-backend@sha256:REPLACE_WITH_VERIFIED_DIGEST
 ```
 
 | Service argument | Container image | GitHub repository association |
 | --- | --- | --- |
 | `nginx` | `ghcr.io/fssrepository/myscoutee-nginx` | `fssrepository/myscoutee` |
-| `server` | `ghcr.io/fssrepository/myscoutee-server` | private `fssrepository/myscoutee-backend` |
+| `server` | `ghcr.io/fssrepository/myscoutee-backend` | private `fssrepository/myscoutee` |
 | `registry` | `ghcr.io/fssrepository/myscoutee-registry` | private `fssrepository/myscoutee-registry` |
 | `payment-simulator` | `ghcr.io/fssrepository/myscoutee-payment-simulator` | See the Package's repository association |
 | `minio` | `ghcr.io/fssrepository/myscoutee-minio` | See the Package's repository association |

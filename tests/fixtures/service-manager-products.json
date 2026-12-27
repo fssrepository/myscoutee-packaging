@@ -1,5 +1,5 @@
 {
-  "myscoutee-backend": {
+  "myscoutee": {
     "release": {
       "schemaVersion": 1,
       "packageName": "myscoutee",
@@ -23,7 +23,7 @@
         {
           "service": "server",
           "container": "myscoutee",
-          "repository": "myscoutee-server",
+          "repository": "myscoutee-backend",
           "tagSuffix": "prod",
           "environment": "MYSCOUTEE_PRODUCTION_IMAGE",
           "sinceVersion": "0.0.0"

@@ -1,8 +1,8 @@
 {
-  "myscoutee-backend": {
+  "myscoutee": {
     "revision": "v1.5.2",
     "files": {
-      "postrm": "54ddb6227e5aa94e89fbe8a9e8b2aeffdfeaf2e0b1d322b76b5bb7e8e282cbb1",
+      "postrm": "75d2b4c236fbb774bfd7696c111a86cc21c447afcdcfa080d60d2b10101938f3",
       "prerm": "8f4778280f239e9a129bc7451e763e2e23acab87e61683571d5e681d0dc6d15f",
       "preinst": "b92806cb3bdbff2d698c1f28de7e7d66b5a8b14d7ef45ea21436c1090f4d1a02",
       "postinst": "33f02d3ae92e24895c09ae5bb92ef36a49408de2922af7d5b9b49cdf8bd1bec5",
@@ -34,7 +34,7 @@
         {
           "service": "server",
           "container": "myscoutee",
-          "repository": "myscoutee-server",
+          "repository": "myscoutee-backend",
           "tagSuffix": "prod",
           "environment": "MYSCOUTEE_PRODUCTION_IMAGE",
           "sinceVersion": "0.0.0"

@@ -758,7 +758,7 @@ grep -Fq 'REGISTRY_DEMO_CLIENT_VOLUME_NAME' \
   "${TEST_ROOT}/postrm" \
   || fail "package purge leaves the demo registry client-state volume behind"
 for managed_repository in \
-  myscoutee-server \
+  myscoutee-backend \
   myscoutee-nginx \
   myscoutee-minio \
   myscoutee-registry; do

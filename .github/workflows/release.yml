@@ -24,17 +24,17 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           path: myscoutee-packaging
-      - name: Check out pinned myscoutee-backend integration fixture
+      - name: Check out pinned myscoutee integration fixture
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          repository: fssrepository/myscoutee-backend
-          ref: 8d933b81f09131ecf7bde8c593155a508fde3789
-          path: myscoutee-backend
+          repository: fssrepository/myscoutee
+          ref: b0793970d596de69caf6656126068804bbdc2111
+          path: myscoutee
       - name: Check out pinned myscoutee-template integration fixture
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: fssrepository/myscoutee-template
-          ref: 97ab072f89059103d099e741194aa0635f20c666
+          ref: 4d4bbaebbdd689fe2cb02191be3cb058f6f8c504
           path: myscoutee-template
       - name: Check out pinned myscoutee-registry integration fixture
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

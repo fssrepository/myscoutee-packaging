@@ -15,7 +15,7 @@ export UPDATE_TEST_TARGET_VERSION=1.3.0-qa.2
 cat > "$UPDATE_TEST_ENV_FILE" <<'ENV'
 MYSCOUTEE_VERSION=1.3.0-qa.2
 NGINX_PRODUCTION_IMAGE=myscoutee-nginx:1.3.0-qa.2-prod
-MYSCOUTEE_PRODUCTION_IMAGE=myscoutee-server:1.3.0-qa.2-prod
+MYSCOUTEE_PRODUCTION_IMAGE=myscoutee-backend:1.3.0-qa.2-prod
 MINIO_PRODUCTION_IMAGE=myscoutee-minio:1.3.0-qa.2-prod
 REGISTRY_DEMO_IMAGE=myscoutee-registry:1.3.0-qa.2-prod
 PAYMENT_SIMULATOR_IMAGE=myscoutee-payment-simulator:1.3.0-qa.2-prod
@@ -25,7 +25,7 @@ ENV
 # Simulate the long-running worker's pre-install environment.
 export MYSCOUTEE_VERSION=1.3.0-qa.1
 export NGINX_PRODUCTION_IMAGE=myscoutee-nginx:1.3.0-qa.1-prod
-export MYSCOUTEE_PRODUCTION_IMAGE=myscoutee-server:1.3.0-qa.1-prod
+export MYSCOUTEE_PRODUCTION_IMAGE=myscoutee-backend:1.3.0-qa.1-prod
 export MINIO_PRODUCTION_IMAGE=myscoutee-minio:1.3.0-qa.1-prod
 export REGISTRY_DEMO_IMAGE=myscoutee-registry:1.3.0-qa.1-prod
 export PAYMENT_SIMULATOR_IMAGE=myscoutee-payment-simulator:1.3.0-qa.1-prod
@@ -45,7 +45,7 @@ if [ "$(basename "$0")" = compose ]; then
     echo 'FAIL: stale worker image overrides the newly installed configuration' >&2
     exit 1
   fi
-  printf '%s\n' "$images" | grep -Fq "myscoutee-server:$UPDATE_TEST_TARGET_VERSION-prod"
+  printf '%s\n' "$images" | grep -Fq "myscoutee-backend:$UPDATE_TEST_TARGET_VERSION-prod"
 fi
 printf '%s %s\n' "$(basename "$0")" "$*" >> "$UPDATE_RESTART_TRACE"
 SH

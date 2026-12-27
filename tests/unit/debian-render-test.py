@@ -25,7 +25,7 @@ class DebianControl(unittest.TestCase):
         self.packaging.mkdir()
         self.config = self.root / 'config/packaging'
         (self.config / 'debian').mkdir(parents=True)
-        self.select('myscoutee-backend')
+        self.select('myscoutee')
 
     def write(self, name, value):
         (self.config / name).write_text(json.dumps(value))

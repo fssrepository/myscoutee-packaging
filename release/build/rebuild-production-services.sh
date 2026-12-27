@@ -65,7 +65,7 @@ Environment:
   MYSCOUTEE_VERSION          Defaults to server/.env MYSCOUTEE_VERSION, then 1.4.0.
   NGINX_BASE_IMAGE           Defaults to myscoutee-nginx:${MYSCOUTEE_VERSION}-base.
   NGINX_PRODUCTION_IMAGE     Defaults to myscoutee-nginx:${MYSCOUTEE_VERSION}-prod.
-  MYSCOUTEE_PRODUCTION_IMAGE Defaults to myscoutee-server:${MYSCOUTEE_VERSION}-${SERVER_LANGUAGE}-prod.
+  MYSCOUTEE_PRODUCTION_IMAGE Defaults to myscoutee-backend:${MYSCOUTEE_VERSION}-${SERVER_LANGUAGE}-prod.
   MINIO_PRODUCTION_IMAGE     Defaults to myscoutee-minio:${MYSCOUTEE_VERSION}-prod.
   PAYMENT_SIMULATOR_IMAGE    Defaults to myscoutee-payment-simulator:${MYSCOUTEE_VERSION}-prod.
   MCP_IMAGE                 Defaults to myscoutee-mcp:${MYSCOUTEE_VERSION}-prod.

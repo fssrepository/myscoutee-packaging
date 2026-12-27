@@ -52,8 +52,8 @@ printf 'docker\t%s\n' "$*" >> "${REMOVAL_CONTRACT_LOG:?}"
 case "${1:-} ${2:-}" in
   "images --format")
     cat <<'IMAGES'
-myscoutee-server:0.9.0-prod
-myscoutee-server:1.0.0-dev
+myscoutee-backend:0.9.0-prod
+myscoutee-backend:1.0.0-dev
 myscoutee-nginx:0.9.0-base
 myscoutee-nginx:1.0.0-prod
 myscoutee-minio:audit-final
@@ -115,8 +115,8 @@ for volume in \
 done
 
 for image in \
-  myscoutee-server:0.9.0-prod \
-  myscoutee-server:1.0.0-dev \
+  myscoutee-backend:0.9.0-prod \
+  myscoutee-backend:1.0.0-dev \
   myscoutee-nginx:0.9.0-base \
   myscoutee-nginx:1.0.0-prod \
   myscoutee-minio:audit-final \

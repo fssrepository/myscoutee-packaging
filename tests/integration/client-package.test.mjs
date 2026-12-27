@@ -25,7 +25,7 @@ test('the packed dependency builds both products outside the workspace', () => {
     }
     assert.ok(!names.some(name => name.startsWith('config/') || name.endsWith('.env')
       || (name.includes('credentials') && name !== 'release/audit/audit-package-credentials.sh') || name.endsWith('.pyc')));
-    for (const product of ['myscoutee-backend', 'myscoutee-template']) {
+    for (const product of ['myscoutee', 'myscoutee-template']) {
       const original = resolve(workspace, product);
       const project = resolve(temporary, product);
       const copy = relative => {
@@ -58,7 +58,7 @@ test('the packed dependency builds both products outside the workspace', () => {
         assert.equal(createHash('sha256').update(rendered).digest('hex'), expected, `${product}/${hook}`);
       }
       const cli = resolve(installed, 'bin/packaging.mjs');
-      assert.match(run('node', [cli, '--project-root', project, 'verify', '--list']), product === 'myscoutee-backend' ? /backend\/landing/ : /backend\/documents/);
+      assert.match(run('node', [cli, '--project-root', project, 'verify', '--list']), product === 'myscoutee' ? /backend\/landing/ : /backend\/documents/);
       const verifierEnvironment = { ...process.env, MYSCOUTEE_PACKAGING_PROJECT_ROOT: project };
       delete verifierEnvironment.NODE_TEST_CONTEXT;
       const verifierTests = run('node', ['--test', '--test-reporter=tap', resolve(installed, 'tests/unit/public-verifier-test.mjs')], {
@@ -101,7 +101,7 @@ set -eu
 [[ "$1 $2" == "image inspect" ]] || { touch "$FAIL_MARKER"; exit 1; }
 case "$*" in
   *-nginx:*-prod) service=nginx; versions="$MYSCOUTEE_COMPATIBLE_PACKAGE_VERSIONS" ;;
-  *-server:*-prod) service=server; versions="" ;;
+  ${baseline.release.images.find(image => image.service === 'server').repository}:*-prod) service=server; versions="" ;;
   *) echo '{}'; exit 0 ;;
 esac
 jq -n --arg svc "$service" --arg versions "$versions" '{"io.myscoutee.service":$svc,
@@ -112,7 +112,7 @@ jq -n --arg svc "$service" --arg versions "$versions" '{"io.myscoutee.service":$
         MYSCOUTEE_VERSION: '1.5.1', GITHUB_REPOSITORY_OWNER: 'fixture' };
       delete env.MYSCOUTEE_COMPATIBLE_PACKAGE_VERSIONS;
       assert.throws(() => run('node', [cli, '--project-root', project, 'release', 'publish-images'],
-        { env, stdio: 'pipe' }), /Rebuild .*?-server:1\.5\.1-prod/);
+        { env, stdio: 'pipe' }), /Rebuild (?:myscoutee-backend|myscoutee-template-server):1\.5\.1-prod/);
       assert.equal(existsSync(marker), false);
       run('node', [cli, '--project-root', project, 'client', 'install', '--help']);
       const help = run('node', [cli, '--project-root', project, 'client', 'install-temporary-image', '--help']);
@@ -129,7 +129,7 @@ jq -n --arg svc "$service" --arg versions "$versions" '{"io.myscoutee.service":$
       const unpacked = resolve(temporary, `${product}-client-tools`);
       mkdirSync(unpacked);
       run('tar', ['-xzf', archive, '-C', unpacked]);
-      assert.match(run('node', [resolve(unpacked, 'verify-deployment/run.mjs'), '--list'], { cwd: temporary }), product === 'myscoutee-backend' ? /backend\/landing/ : /backend\/documents/);
+      assert.match(run('node', [resolve(unpacked, 'verify-deployment/run.mjs'), '--list'], { cwd: temporary }), product === 'myscoutee' ? /backend\/landing/ : /backend\/documents/);
       assert.ok(!members.some(name => name.endsWith('.env') || name.includes('credentials')));
       assert.ok(members.includes('./client-project.sh'));
       const helpers = JSON.parse(readFileSync(resolve(config, 'client-tools/manifest.json')));

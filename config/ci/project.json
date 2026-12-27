@@ -3,7 +3,7 @@
   "type": "npm",
   "depends_on": [],
   "fixtures": [
-    "myscoutee-backend",
+    "myscoutee",
     "myscoutee-template",
     "myscoutee-registry"
   ],

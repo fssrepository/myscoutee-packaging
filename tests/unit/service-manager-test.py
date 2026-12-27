@@ -20,7 +20,7 @@ class ServiceManager(unittest.TestCase):
         temp=tempfile.TemporaryDirectory();self.addCleanup(temp.cleanup)
         self.root=Path(temp.name);self.packaging=self.root/'packaging';self.packaging.mkdir()
         self.config=self.root/'config/packaging';self.config.mkdir(parents=True)
-        self.select('myscoutee-backend')
+        self.select('myscoutee')
 
     def select(self,product):
         self.product=copy.deepcopy(FIXTURES[product])
