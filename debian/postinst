@@ -633,6 +633,16 @@ ensure_nginx_blocklist() {
   if [[ ! -e "$list" ]]; then
     (umask 022; set -o noclobber; printf '{}\n' > "$list")
   fi
+  if [[ "$PACKAGE_NAME" == myscoutee ]]; then
+    local landing="${directory}/landing.json"
+    if [[ -L "$landing" || ( -e "$landing" && ! -f "$landing" ) ]]; then
+      echo 'The nginx landing configuration must be a regular file.' >&2
+      return 1
+    fi
+    if [[ ! -e "$landing" ]]; then
+      (umask 022; set -o noclobber; printf '%s\n' '{"default":{"defaultWorkspaceType":"dating","availableWorkspaceTypes":["dating"]},"apps":{}}' > "$landing")
+    fi
+  fi
 }
 
 ensure_nginx_blocklist
