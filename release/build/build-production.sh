@@ -48,13 +48,18 @@ if [[ "${BUILD_BACKEND}" == "true" ]]; then
 fi
 
 if [[ "${BUILD_IMAGES}" == "true" ]]; then
+  services=()
+  if [[ -n "${MYSCOUTEE_PARTIAL_SERVICES:-}" ]]; then
+    release_project_bundle_images "$VERSION" "$MYSCOUTEE_PARTIAL_SERVICES" >/dev/null
+    IFS=, read -ra services <<< "$MYSCOUTEE_PARTIAL_SERVICES"
+  fi
   shared_nginx="${NGINX_NATIVE_IMAGE:-$(release_config_value .build.nginxNativeImage)}"
   docker pull "${shared_nginx}"
   # The offline package retains its existing inventory alias; no extra image layer.
   docker tag "${shared_nginx}" "${NGINX_BASE_IMAGE}"
   python3 "${SCRIPT_DIR}/render-nginx-routes.py"
 
-  (cd "${SERVER_DIR}" && docker compose -f docker-compose-prod.yml build)
+  (cd "${SERVER_DIR}" && docker compose -f docker-compose-prod.yml build "${services[@]}")
 fi
 
 echo "Built ${RELEASE_PROJECT_NAME} production artifacts for version ${VERSION}."

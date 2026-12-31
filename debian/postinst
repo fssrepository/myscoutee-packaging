@@ -435,10 +435,14 @@ normalize_packaged_image_values() {
   release_project_load ${PACKAGE_ROOT}/packaging/scripts 0 || {
     echo "The installed project policy is missing or invalid." >&2; exit 1;
   }
-  local name reference
+  local name reference manifest services inventory
+  manifest="${PACKAGE_ROOT}/packaging/IMAGE-MANIFEST.json"
+  release_project_validate_manifest "$manifest" "$packaged_version" || exit 1
+  services="$(jq -r '.partialServices // empty' "$manifest")"
+  inventory="$(release_project_bundle_images "$packaged_version" "$services")"
   while IFS=$'\t' read -r name reference; do
     upsert_env_value "${env_file}" "${name}" "${reference}"
-  done < <(release_project_images "${packaged_version}" | jq -r '.[] | [.environment,.reference] | @tsv')
+  done < <(jq -r '.[] | [.environment,.reference] | @tsv' <<< "$inventory")
   upsert_env_value "${env_file}" MYSCOUTEE_VERSION "${packaged_version}"
 }
 
@@ -600,13 +604,13 @@ printf '[myscoutee-update-phase] VERIFYING_IMAGES\n'
 verify_packaged_image_manifest
 ensure_service_images
 
-# Every package configuration invalidates the disposable Explore dataset. The
-# next service start consumes this marker and cleanly rebuilds demo_db plus the
-# package-owned demo MinIO prefixes. Production data and user uploads are never
-# reset by this lifecycle.
-printf '%s\n' "$(sed -n '1p' ${PACKAGE_ROOT}/packaging/VERSION)" \
-  > ${PACKAGE_STATE}/demo-reset-required
-chmod 0600 ${PACKAGE_STATE}/demo-reset-required
+# Patches migrate the existing demo database on startup. Only a full
+# installation requests the disposable demo data and media rebuild.
+if ! jq -e 'has("partialServices")' "$PACKAGE_ROOT/packaging/IMAGE-MANIFEST.json" >/dev/null; then
+  printf '%s\n' "$(sed -n '1p' ${PACKAGE_ROOT}/packaging/VERSION)" \
+    > ${PACKAGE_STATE}/demo-reset-required
+  chmod 0600 ${PACKAGE_STATE}/demo-reset-required
+fi
 
 ensure_nginx_blocklist() {
   local directory="${PACKAGE_ETC}/nginx"

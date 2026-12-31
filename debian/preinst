@@ -7,6 +7,32 @@ TARGET_UID=@RUNTIME_UID@
 TARGET_GID=@RUNTIME_GID@
 account="${PACKAGE_NAME}-runtime"
 [[ "${1:-}" == upgrade || "${1:-}" == install ]] || exit 0
+patch_version='@PATCH_VERSION@'
+if [[ -n "$patch_version" ]]; then
+  # A partial DEB reuses explicit image selections from the installed product.
+  # Check them before the old Compose project is stopped or files are unpacked.
+  env_file="/etc/$PACKAGE_NAME/$PACKAGE_NAME.env"
+  [[ "$1" == upgrade && -f "$env_file" ]] || {
+    echo 'A partial update requires an existing installation.' >&2; exit 1;
+  }
+  # A previous image-only update can be newer than the installed base DEB.
+  installed="${2%%-*}"
+  if [[ "${installed%.*}" != "${patch_version%.*}" ]]; then
+    server_image="$(sed -n 's/^MYSCOUTEE_PRODUCTION_IMAGE=//p' "$env_file")"
+    installed="$(docker image inspect --format '{{index .Config.Labels "io.myscoutee.package-version"}}' -- "$server_image")"
+  fi
+  [[ "$installed" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "${installed%.*}" == "${patch_version%.*}" ]] &&
+    dpkg --compare-versions "$installed" le "$patch_version" || {
+    echo "Install the matching ${patch_version%.*}.0 base first." >&2; exit 1;
+  }
+  for key in @RETAINED_IMAGES@; do
+    reference="$(sed -n "s/^$key=//p" "$env_file")"
+    [[ -n "$reference" && "$reference" != *[[:space:]]* ]] &&
+      docker image inspect -- "$reference" >/dev/null || {
+      echo "Missing retained image for $key." >&2; exit 1;
+    }
+  done
+fi
 getent passwd "$account" >/dev/null || exit 0
 if [[ "$(id -u "$account")" == "$TARGET_UID" && "$(id -g "$account")" == "$TARGET_GID" ]]; then
   # The old Compose file can still remove profilemanagement. Once unpacked,

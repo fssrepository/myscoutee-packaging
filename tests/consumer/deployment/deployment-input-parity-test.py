@@ -57,7 +57,18 @@ def audit_images(installed, language, variant):
     manifest = json.loads((installed / 'packaging/IMAGE-MANIFEST.json').read_text())
     nginx_error_page = None
     nginx_shared_scripts = {}
-    for row in manifest['images']:
+    rows = manifest['images']
+    if 'partialServices' in manifest:
+        selected = manifest['partialServices'].split(',')
+        assert sorted(selected) == sorted(row['service'] for row in rows)
+        assert sorted(p.name for p in (installed / 'images').glob('*.tar')) == sorted(
+            row['reference'].replace(':', '-') + '.tar' for row in rows)
+        if 'nginx' in selected:
+            # Compare inherited files against the pinned build input without shipping the base again.
+            base = json.loads((ROOT / 'config/packaging/release/settings.json').read_text())['build']['nginxNativeImage']
+            identity = run('docker', 'image', 'inspect', '--format', '{{.Id}}', base).decode().strip()
+            rows = [dict(service='nginx-base', reference=base, imageId=identity), *rows]
+    for row in rows:
         actual_id = run('docker', 'image', 'inspect', '--format', '{{.Id}}', row['reference']).decode().strip()
         assert actual_id == row['imageId'], f'image changed: {row["reference"]}'
         container = run('docker', 'create', row['imageId']).decode().strip()
@@ -383,8 +394,10 @@ def main():
     compose = (ROOT / 'config/packaging/compose/docker-compose.production.yml').read_text().replace('docker-compose.production-replicaset.yml', 'docker-compose.replicaset.yml')
     compose = re.sub(r'\${MYSCOUTEE_PRODUCTION_IMAGE:-[^}]*}', '${MYSCOUTEE_PRODUCTION_IMAGE:-' + server_ref + '}', compose)
     assert (installed / 'server/docker-compose-prod.yml').read_text() == compose
+    services = json.loads((installed / 'packaging/IMAGE-MANIFEST.json').read_text()).get('partialServices', '')
     for name in ['preinst', 'postinst', 'prerm', 'postrm']:
-        expected = subprocess.check_output(['python3', str(ROOT / 'config/packaging/node_modules/@fssrepository/myscoutee-packaging/release/build/render-debian.py'), str(ROOT / 'packaging'), '-', '--hook', name])
+        expected = subprocess.check_output(['python3', str(ROOT / 'config/packaging/node_modules/@fssrepository/myscoutee-packaging/release/build/render-debian.py'), str(ROOT / 'packaging'), '-', '--hook', name,
+                                            '--version', version, '--partial-services', services])
         assert (args.stage / 'DEBIAN' / name).read_bytes() == expected, name
     print('PASS: installed Compose, replica set, STUN, secret provisioning instructions and package lifecycle scripts')
     if args.images:

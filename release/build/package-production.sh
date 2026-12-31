@@ -35,6 +35,10 @@ release_project_load "${REPO_ROOT}/config/packaging" "$(id -u)" || {
 }
 RELEASE_PROJECT_LANGUAGE="$SERVER_LANGUAGE"
 release_project_export_images "${VERSION}" true
+partial_services="${MYSCOUTEE_PARTIAL_SERVICES:-}"
+image_rows="$(release_project_bundle_images "$VERSION" "$partial_services")" || {
+  echo 'Invalid partial image selection for this release.' >&2; exit 1;
+}
 variant="$(release_project_suffix "$VERSION")"
 DEBIAN_VERSION="${DEBIAN_VERSION}${variant}"
 dpkg --validate-version "$DEBIAN_VERSION"
@@ -61,7 +65,7 @@ install -d "${STAGING_DIR}/usr/share/${RELEASE_PROJECT_NAME}"
 
 python3 "${SCRIPT_DIR}/render-debian.py" \
   "${REPO_ROOT}/packaging" "${STAGING_DIR}/DEBIAN" --hook all \
-  --version "${DEBIAN_VERSION}" --architecture "${ARCHITECTURE}"
+  --version "${DEBIAN_VERSION}" --architecture "${ARCHITECTURE}" --partial-services "$partial_services"
 
 # Keep Compose's fallback on the variant bundled in this package, even without the installed env file.
 sed -e 's/docker-compose.production-replicaset.yml/docker-compose.replicaset.yml/g' \
@@ -285,7 +289,6 @@ image_content_fingerprint() {
 }
 
 if [[ "${PACKAGE_IMAGES:-true}" == "true" ]]; then
-  image_rows="$(release_project_images "${VERSION}")"
   manifest_rows="${DIST_DIR}/.image-manifest-rows.jsonl"
   : > "${manifest_rows}"
   while IFS= read -r image_row; do
@@ -296,8 +299,9 @@ if [[ "${PACKAGE_IMAGES:-true}" == "true" ]]; then
       -c '{service,container,reference,imageId:$imageId,contentFingerprint:$fingerprint}' \
       <<< "${image_row}" >> "${manifest_rows}"
   done < <(jq -c '.[]' <<< "${image_rows}")
-  jq -s --arg releaseVersion "${VERSION}" \
-    '{schemaVersion:1,releaseVersion:$releaseVersion,bundled:true,images:.}' \
+  jq -s --arg releaseVersion "${VERSION}" --arg selection "$partial_services" \
+    '{schemaVersion:1,releaseVersion:$releaseVersion,bundled:true,images:.}
+      | if $selection != "" then .partialServices = $selection else . end' \
     "${manifest_rows}" > "${STAGING_DIR}${RELEASE_PROJECT_ROOT}/packaging/IMAGE-MANIFEST.json"
   rm -- "${manifest_rows}"
   release_project_validate_manifest "${STAGING_DIR}${RELEASE_PROJECT_ROOT}/packaging/IMAGE-MANIFEST.json" "${VERSION}"
