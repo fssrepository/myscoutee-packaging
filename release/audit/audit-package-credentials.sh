@@ -238,7 +238,7 @@ audit_mongo_seed_privacy() {
       and (.[0].integration | type == "object")
       and .[0].integration.publicBaseUrl == null
     ' "${production_seed}/deploymentConfigurations.json" >/dev/null; then
-    echo "Production deployment configuration must be schema v5 with privacy and Integration URL unconfigured." >&2
+    echo "Production deployment configuration must use schema $(release_config_value .audit.deploymentConfiguration.schemaVersion) with privacy and Integration URL unconfigured." >&2
     exit 1
   fi
   audit_project_seeds "${production_seed}" "${REPO_ROOT}"

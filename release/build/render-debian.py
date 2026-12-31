@@ -100,7 +100,7 @@ def lifecycle_values(data):
             'REQUIRED_IMAGES': '\n'.join(lines)}
 
 
-def render(packaging, hook='postrm', version='1.0.0', architecture='amd64'):
+def render(packaging, hook='postrm', version='1.0.0', architecture='amd64', partial_services=''):
     if hook not in HOOKS:
         raise ValueError('Unknown Debian control file')
     config = Path(packaging).parent / 'config/packaging'
@@ -122,6 +122,18 @@ def render(packaging, hook='postrm', version='1.0.0', architecture='amd64'):
             values['CONTROL_' + key.upper()] = value
         values.update(VERSION=version, ARCHITECTURE=architecture)
     elif hook == 'preinst':
+        values.update(PATCH_VERSION='', RETAINED_IMAGES='')
+        if partial_services:
+            target = version.split('-')[0]
+            services = partial_services.split(',')
+            if (not match(r'[0-9]+\.[0-9]+\.[1-9][0-9]*', target)
+                    or partial_services not in ('server', 'server,nginx', 'server,nginx,minio')):
+                raise ValueError('Invalid partial update')
+            retained = [row['environment'] for row in release['images']
+                        if row['container'] and row['service'] not in services]
+            if not all(match(r'[A-Z][A-Z0-9_]*', name) for name in retained):
+                raise ValueError('Invalid image variable')
+            values.update(PATCH_VERSION=target, RETAINED_IMAGES=' '.join(retained))
         for key in ('uid', 'gid'):
             number = release['runtimeIdentity'][key]
             if type(number) is not int or not 10000 <= number <= 60000:
@@ -179,12 +191,13 @@ def main():
     parser.add_argument('--hook', choices=(*HOOKS, 'all'), default='postrm')
     parser.add_argument('--version', default='1.0.0')
     parser.add_argument('--architecture', default='amd64')
+    parser.add_argument('--partial-services', default='')
     parser.add_argument('--component', choices=('debian', 'systemd', 'sysusers', 'templates'), default='debian')
     args = parser.parse_args()
     if args.component == 'debian' and args.hook == 'all' and args.output == '-':
         parser.error('--hook all requires an output directory')
     # Validate/render the complete selection before writing any output.
-    files = ({hook: render(args.packaging, hook, args.version, args.architecture)
+    files = ({hook: render(args.packaging, hook, args.version, args.architecture, args.partial_services)
               for hook in (HOOKS if args.hook == 'all' else [args.hook])}
              if args.component == 'debian' else render_host_files(args.packaging, args.component))
     if args.component != 'debian' and args.output == '-':

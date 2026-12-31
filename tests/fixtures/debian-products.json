@@ -4,8 +4,8 @@
     "files": {
       "postrm": "75d2b4c236fbb774bfd7696c111a86cc21c447afcdcfa080d60d2b10101938f3",
       "prerm": "8f4778280f239e9a129bc7451e763e2e23acab87e61683571d5e681d0dc6d15f",
-      "preinst": "b92806cb3bdbff2d698c1f28de7e7d66b5a8b14d7ef45ea21436c1090f4d1a02",
-      "postinst": "33f02d3ae92e24895c09ae5bb92ef36a49408de2922af7d5b9b49cdf8bd1bec5",
+      "preinst": "54ce63638b3d006009f17789bc804aa30f61ccc58a1a9dde00733088dfc36515",
+      "postinst": "dce77afd014cf26bc042dfb2ec9eae60c29af41db8095921188ef7936e30a48b",
       "control": "95613ae99a094103c8838a2d4f471d873dc06189ffe7e4213d70acc4988599cd"
     },
     "release": {
@@ -104,8 +104,8 @@
     "files": {
       "postrm": "921eff236d642420bc8906c3e0fa25a3c0440f2573f959be215a1ffb36d28665",
       "prerm": "8f4778280f239e9a129bc7451e763e2e23acab87e61683571d5e681d0dc6d15f",
-      "preinst": "d32cad9d9157c821deaffbd3804fba5c1abd423008d42398e8cbb3f8c6a76c96",
-      "postinst": "33f02d3ae92e24895c09ae5bb92ef36a49408de2922af7d5b9b49cdf8bd1bec5",
+      "preinst": "01735f9b01c961e1219e83fcb77b49b311e6c0e447e84e908197eaeea388eeac",
+      "postinst": "dce77afd014cf26bc042dfb2ec9eae60c29af41db8095921188ef7936e30a48b",
       "control": "575ddd0b3a73c457461959952a743ba1a40c415161834762fbf49bad25491561"
     },
     "release": {

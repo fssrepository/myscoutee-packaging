@@ -7,8 +7,8 @@ one source owner here. Product identity, deployment paths, service selections,
 client manifests and local environment files remain under each application's
 `config/packaging/`. Local credential files are never npm or release payloads.
 
-Both applications pin a packed version with an integrity-checked lockfile, using
-the same local tarball pattern as the E2E package. From an application root:
+Both applications pin an exact GitHub Packages version in their npm lockfiles.
+From an application root with read access to the registry, run
 
 ```sh
 npm --prefix config/packaging ci --ignore-scripts
@@ -16,9 +16,14 @@ npm --prefix config/packaging run client -- install --help
 MYSCOUTEE_VERSION=1.4.0 npm --prefix config/packaging run client-tools
 ```
 
-From this repository, create the local dependency artifact with
-`npm pack --pack-destination build/repository`. `npm test` verifies the packed
-package independently for both product configurations. Publishing is separate.
+Push a matching version tag to run the Packaging release workflow. It tests
+both product configurations, publishes to GitHub Packages and verifies the
+registry checksum before either product updates its dependency.
+
+The DEB builder includes every managed image by default. For patch versions,
+`MYSCOUTEE_PARTIAL_SERVICES` selects `server`, `server,nginx` or
+`server,nginx,minio`. The partial DEB requires an installed base and retains
+the other image settings. Both formats include the client tools and migrations.
 
 The release builder uses `angular/` under the application's
 `submodule.frontend.path` or `frontend/angular/` for embedded frontends.
@@ -178,6 +183,15 @@ npm --prefix config/packaging test -- --list
 npm --prefix config/packaging test -- install-policy-test.py
 npm --prefix config/packaging run verify -- --list
 npm --prefix config/packaging run verify -- --url https://deployment.example
+```
+
+For a release upgrade, run the selected migration test against an isolated
+MongoDB instance with the previous release tag available in Git. Repeat with
+`myscoutee_db` for the production defaults. The test compares active documents,
+replays the upgrade and checks operator edits in a disposable database.
+
+```sh
+npm --silent --prefix config/packaging test -- upgrade-parity-test.py v1.6.1 demo_db | mongosh --quiet --norc --file /dev/stdin
 ```
 
 The manual public verifier and optional browser smoke have one implementation in

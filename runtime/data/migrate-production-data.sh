@@ -29,12 +29,22 @@ directory="/tmp/${RELEASE_PROJECT_NAME}-migrations-$$"
 trap 'docker exec mongodb rm -rf "$directory" >/dev/null' EXIT
 docker cp "$migration_directory" "mongodb:$directory"
 docker cp "${SCRIPT_DIR}/release-system-seeds.json" "mongodb:$directory/release-system-seeds.json"
-for script in run-data-migrations.js sync-release-system-seeds.js; do
+databases=("$database")
+manifest="$SCRIPT_DIR/../IMAGE-MANIFEST.json"
+if [[ -z "${MYSCOUTEE_MIGRATION_DATABASE:-}" && -f "$manifest" ]] &&
+   jq -e 'has("partialServices")' "$manifest" >/dev/null; then
+  databases+=(demo_db)
+fi
+for database in "${databases[@]}"; do
+ seed_directory=/docker-entrypoint-initdb.d/myscoutee_db
+ if [[ "$database" == demo_db ]]; then seed_directory=/docker-entrypoint-initdb.d/demo_db; fi
+ for script in run-data-migrations.js sync-release-system-seeds.js; do
  docker exec -i -e "MYSCOUTEE_MIGRATION_DIRECTORY=$directory" \
-  -e "MYSCOUTEE_MIGRATION_SEED_DIRECTORY=${MYSCOUTEE_MIGRATION_SEED_DIRECTORY:-/docker-entrypoint-initdb.d/myscoutee_db}" \
+  -e "MYSCOUTEE_MIGRATION_SEED_DIRECTORY=${MYSCOUTEE_MIGRATION_SEED_DIRECTORY:-$seed_directory}" \
   mongodb sh -c 'exec mongosh --quiet --username "$MONGO_INITDB_ROOT_USERNAME" \
     --password="$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin "$1" --file /dev/stdin' qa "$database" \
   < "${SCRIPT_DIR}/$script"
+ done
 done
 if [[ -f "$media_manifest" && "${MYSCOUTEE_MIGRATION_MEDIA_RETIRE:-true}" == true ]]; then
  python3 "$SCRIPT_DIR/migrate-seeded-media.py" retire "$media_manifest" "$media_directory"

@@ -87,14 +87,27 @@ release_project_images() {
   done | jq -s '.'
 }
 
+release_project_bundle_images() {
+  local version="$1" services="${2:-}" inventory
+  inventory="$(release_project_images "$version")" || return 1
+  if [[ -z "$services" ]]; then printf '%s\n' "$inventory"; return; fi
+  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[1-9][0-9]*$ ]] || return 1
+  case "$services" in server|server,nginx|server,nginx,minio) ;; *) return 1;; esac
+  jq -ce --arg services "$services" '
+    ($services | split(",")) as $selected |
+    map(select(.container != null and (.service | IN($selected[])))) |
+    select((map(.service) | sort) == ($selected | sort))' <<< "$inventory"
+}
+
 release_project_validate_manifest() {
-  local manifest="$1" version="$2" expected
+  local manifest="$1" version="$2" expected services
   [[ -f "$manifest" && ! -L "$manifest" ]] || return 1
   (( $(stat -c %s "$manifest") <= 65536 )) || return 1
-  expected="$(release_project_images "$version")" || return 1
+  services="$(jq -er 'if has("partialServices") then .partialServices | select(type=="string" and length>0) else "" end' "$manifest")" || return 1
+  expected="$(release_project_bundle_images "$version" "$services")" || return 1
   jq -e --arg version "$version" --argjson expected "$expected" '
     type == "object"
-    and (keys | sort) == ["bundled","images","releaseVersion","schemaVersion"]
+    and (del(.partialServices) | keys | sort) == ["bundled","images","releaseVersion","schemaVersion"]
     and .schemaVersion == 1 and .releaseVersion == $version and .bundled == true
     and (.images | type == "array" and length == ($expected | length))
     and (([.images[] | {service,container,reference}] | sort_by(.service))

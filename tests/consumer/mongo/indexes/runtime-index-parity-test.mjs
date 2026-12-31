@@ -15,13 +15,28 @@ const policy = read(mongo + 'mongo-seed-policy.inc');
 const migration = read('config/packaging/migrations/1.6.0/migrate.js');
 const inputs = JSON.parse(read('config/packaging/migrations/1.6.0/seeds/runtime-indexes.json'));
 const messages = JSON.parse(read('config/packaging/migrations/1.6.0/seeds/server-i18n.json'));
-assert.deepEqual(messages, JSON.parse(read(mongo + 'server-i18n.json')), 'Server messages differ between upgrade and import');
+// Replay versioned caption changes without rewriting the signed 1.6.0 seed.
+const upgraded = structuredClone(messages);
+const releases = fs.readdirSync(new URL('config/packaging/migrations/', root))
+  .filter(name => /^\d+\.\d+\.\d+$/.test(name)).sort((a,b) => a.localeCompare(b, 'en', {numeric:true}));
+for (const version of releases) {
+  const path = 'config/packaging/migrations/' + version + '/seeds/server-i18n-updates.json';
+  if (!fs.existsSync(new URL(path, root))) continue;
+  assert.ok(read('config/packaging/migrations/' + version + '/migrate.js').includes('server-i18n-updates.json'));
+  for (const {key, lang, previous, value} of JSON.parse(read(path))) {
+    const row = upgraded.find(item => item.key === key && item.lang === lang);
+    assert.equal(row?.value, previous, 'Unexpected source translation: ' + key + '/' + lang);
+    row.value = value;
+  }
+}
+assert.deepEqual(upgraded, JSON.parse(read(mongo + 'server-i18n.json')), 'Server messages differ between upgrade and import');
+const indexName = (key, options) => options?.name ?? Object.entries(key).flat().join('_');
 const id = row => row.collection + '/' + row.options.name;
 function definitions(source) {
   return [...source.matchAll(/(?:portalDb\.(\w+)|db\.getCollection\('([^']+)'\))\.createIndex\(([\s\S]*?)\);/g)]
     .map(match => {
       const [key, options] = JSON.parse(JSON.stringify(vm.runInNewContext('[' + match[3] + ']')));
-      return { collection: match[1] || match[2], key, options };
+      return { collection: match[1] || match[2], key, options: {name:indexName(key, options), ...options} };
     }).flatMap(row => {
       if (row.collection !== '${collection_name}') return [row];
       const names = source.match(/^\s*(mediaDeletionRetries(?:\|\w+)+)\)/m)?.[1].split('|');
@@ -46,7 +61,7 @@ const catalog = {indexes: fresh};
 // definitions: installed reset must build every index on demo_db and nowhere else.
 function initialize(environment) {
   const selected = [], indexes = [];
-  const collection = name => ({createIndex(key, options) {indexes.push(name + '/' + options.name);}, getIndexes:()=>[]});
+  const collection = name => ({createIndex(key, options) {indexes.push(name + '/' + indexName(key, options));}, getIndexes:()=>[]});
   const database = new Proxy({getCollectionNames:()=>[], createCollection() {}, getUser:()=>({user:'existing'})},
     {get:(target,name)=>name in target ? target[name] : collection(name)});
   vm.runInNewContext(init, {

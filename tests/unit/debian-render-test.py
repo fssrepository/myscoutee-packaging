@@ -36,7 +36,7 @@ class DebianControl(unittest.TestCase):
         self.write('debian/control.json', self.product['control'])
         self.write('debian/purge-policy.json', self.product['purge'])
 
-    def test_original_control_and_all_four_hooks_are_byte_identical(self):
+    def test_control_and_all_four_hooks_match_reviewed_output(self):
         for product in FIXTURES:
             self.select(product)
             for hook, sha in self.product['files'].items():
@@ -45,6 +45,47 @@ class DebianControl(unittest.TestCase):
                     self.assertEqual(hashlib.sha256(content).hexdigest(), sha)
                     if hook != 'control':
                         subprocess.run(['bash', '-n'], input=content, check=True)
+
+    def test_patch_preserves_package_name_and_requires_existing_images(self):
+        for product in FIXTURES:
+            self.select(product)
+            control = renderer.render(self.packaging, 'control', '1.6.2-go', partial_services='server,nginx')
+            self.assertTrue(control.startswith(f'Package: {product}\nVersion: 1.6.2-go\n'))
+            for selection in ('server', 'server,nginx', 'server,nginx,minio'):
+                script = renderer.render(self.packaging, 'preinst', '1.6.2-go', partial_services=selection)
+                subprocess.run(['bash', '-n'], input=script, text=True, check=True)
+                refused = subprocess.run(['bash', '-s', '--', 'install'], input=script, text=True,
+                    env={'DPKG_MAINTSCRIPT_PACKAGE': product}, capture_output=True)
+                self.assertNotEqual(refused.returncode, 0)
+                self.assertIn('existing installation', refused.stderr)
+                line = next(line for line in script.splitlines() if 'for key in ' in line)
+                for image in self.product['release']['images']:
+                    self.assertEqual(image['environment'] in line.split(';')[0].split(),
+                                     bool(image['container']) and image['service'] not in selection.split(','))
+            for version, selection in [('1.6.0-go', 'server'), ('1.6.2-go', 'unknown')]:
+                with self.assertRaises(ValueError):
+                    renderer.render(self.packaging, 'preinst', version, partial_services=selection)
+
+    def test_partial_selection_must_match_manifest_and_cannot_replace_full_inventory(self):
+        for product in FIXTURES:
+            self.select(product)
+            self.write('release-project.json', {'schemaVersion': 1, **self.product['release'], 'serverLanguage': 'go'})
+            (self.config / 'release-project.json').chmod(0o644)
+            subprocess.run(['bash', '-euc', """
+                source "$1"
+                release_project_load "$2" "$(id -u)"
+                if release_project_bundle_images 1.6.0 server; then exit 1; fi
+                if release_project_bundle_images 1.6.2 server,server; then exit 1; fi
+                if release_project_bundle_images 1.6.2 nginx; then exit 1; fi
+                release_project_bundle_images 1.6.2 server,nginx | jq '
+                  {schemaVersion:1,releaseVersion:"1.6.2",bundled:true,partialServices:"server,nginx",
+                  images:map({service,container,reference,imageId:("sha256:"+("a"*64)),contentFingerprint:("sha256:"+("b"*64))})}' > manifest
+                release_project_validate_manifest manifest 1.6.2
+                jq 'del(.partialServices)' manifest > full
+                if release_project_validate_manifest full 1.6.2; then exit 1; fi
+                jq 'del(.images[0])' manifest > incomplete
+                if release_project_validate_manifest incomplete 1.6.2; then exit 1; fi
+            """, '_', ROOT / 'release/lib/release-project.sh', self.config], cwd=self.root, check=True)
 
     def test_product_overrides_change_only_selected_constants(self):
         original = renderer.render(self.packaging, 'postinst')
