@@ -53,6 +53,16 @@ def image_files(container, path):
                 for entry in stream if entry.isfile()}
 
 
+def audit_nginx_scripts(nginx, inherited, actual, entrypoint):
+    expected = dict(inherited)
+    landing = nginx / 'landing.sh'
+    if landing.is_file():
+        assert landing.name not in inherited, 'project entrypoint shadows a shared nginx script'
+        assert entrypoint == ['/scripts/landing.sh'], 'nginx must start the project landing script'
+        expected[landing.name] = landing.read_bytes()
+    equal_files(expected, actual, 'shared and project nginx scripts')
+
+
 def audit_images(installed, language, variant):
     manifest = json.loads((installed / 'packaging/IMAGE-MANIFEST.json').read_text())
     nginx_error_page = None
@@ -99,7 +109,8 @@ def audit_images(installed, language, variant):
                     assert list(image_files(container, target).values()) == [(nginx / source).read_bytes()], source
                 routing = (nginx / 'http/routing.conf').read_bytes() + b'\ninclude /etc/nginx/conf.d/update-status.prod.conf;\n'
                 assert list(image_files(container, '/etc/nginx/conf.d/routing.conf').values()) == [routing]
-                equal_files(nginx_shared_scripts, image_files(container, '/scripts/.'), 'inherited common nginx scripts')
+                entrypoint = json.loads(run('docker', 'image', 'inspect', '--format', '{{json .Config.Entrypoint}}', row['imageId']))
+                audit_nginx_scripts(nginx, nginx_shared_scripts, image_files(container, '/scripts/.'), entrypoint)
                 print('PASS: Nginx project routes, transport policy and inherited shared scripts')
             elif row['service'] == 'minio':
                 equal_files(files(ROOT / 'server/docker/conf/minio'), image_files(container, '/seed/.'), 'DEV media seed → production image')

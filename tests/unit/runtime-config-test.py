@@ -16,9 +16,31 @@ WORKSPACE = PACKAGE.parent
 spec = importlib.util.spec_from_file_location('runtime_stage', PACKAGE/'release/build/stage-runtime.py')
 staging = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(staging)
+spec = importlib.util.spec_from_file_location('deployment_inputs', PACKAGE/'tests/consumer/deployment/deployment-input-parity-test.py')
+inputs = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(inputs)
 
 
 class RuntimeConfiguration(unittest.TestCase):
+    def test_nginx_scripts_match_the_project_and_the_pinned_base(self):
+        inherited = {'nginx-production-entrypoint.sh': b'shared'}
+        scripts = {**inherited, 'landing.sh': b'project'}
+        entrypoint = ['/scripts/landing.sh']
+        with tempfile.TemporaryDirectory() as directory:
+            nginx = Path(directory)
+            inputs.audit_nginx_scripts(nginx, inherited, inherited, ['/docker-entrypoint.sh'])
+            with self.assertRaises(AssertionError):
+                inputs.audit_nginx_scripts(nginx, inherited, scripts, entrypoint)
+            (nginx/'landing.sh').write_bytes(b'project')
+            inputs.audit_nginx_scripts(nginx, inherited, scripts, entrypoint)
+            for actual in [inherited, {**scripts, 'landing.sh': b'old'},
+                           {**scripts, 'nginx-production-entrypoint.sh': b'old'},
+                           {**scripts, 'unknown.sh': b'extra'}]:
+                with self.assertRaises(AssertionError):
+                    inputs.audit_nginx_scripts(nginx, inherited, actual, entrypoint)
+            with self.assertRaises(AssertionError):
+                inputs.audit_nginx_scripts(nginx, inherited, scripts, ['/docker-entrypoint.sh'])
+
     def fixture(self, product='myscoutee'):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
