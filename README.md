@@ -185,6 +185,15 @@ npm --prefix config/packaging run verify -- --list
 npm --prefix config/packaging run verify -- --url https://deployment.example
 ```
 
+For a release upgrade, run the selected migration test against an isolated
+MongoDB instance with the previous release tag available in Git. Repeat with
+`myscoutee_db` for the production defaults. The test compares active documents,
+replays the upgrade and checks operator edits in a disposable database.
+
+```sh
+npm --silent --prefix config/packaging test -- upgrade-parity-test.py v1.6.1 demo_db | mongosh --quiet --norc --file /dev/stdin
+```
+
 The manual public verifier and optional browser smoke have one implementation in
 [verification/public](verification/public/README.md). `config/packaging/verification.json`
 selects the existing public content contract and JS/CSS cache policy. Client

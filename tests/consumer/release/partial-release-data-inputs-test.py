@@ -54,6 +54,8 @@ class PartialReleaseInputs(unittest.TestCase):
             path.chmod(0o755)
         self.env = {**os.environ, 'PATH': str(binaries) + ':' + os.environ['PATH'],
                     'BOUNDARY': str(self.marker)}
+        if policy.get('mediaManifest'):
+            self.add_media_inputs()
 
     def run_inputs(self):
         return subprocess.run(['bash', str(self.script), str(self.release)],
@@ -97,27 +99,31 @@ class PartialReleaseInputs(unittest.TestCase):
         self.assertFalse(self.marker.exists())
 
     def add_media_inputs(self):
-        relative = '1.7.0/seeds/images.json'
         policy = self.release / 'partial-data.json'
         settings = self.release / 'scripts/migration-settings.json'
-        updated = {**json.loads(policy.read_text()), 'mediaManifest': relative}
+        current = json.loads(policy.read_text())
+        relative = current.get('mediaManifest') or '1.7.0/seeds/images.json'
+        updated = {**current, 'mediaManifest': relative}
         policy.write_text(json.dumps(updated))
         settings.write_text(json.dumps({'schemaVersion': 1, 'partialData': updated}))
         shutil.copyfile(ROOT.parent / 'build/scripts/migrate-seeded-media.py', self.release / 'scripts/migrate-seeded-media.py')
         key = 'images/system/fixture.webp'
         target = self.release / 'media' / key
-        target.parent.mkdir(parents=True)
+        target.parent.mkdir(parents=True, exist_ok=True)
         content = b'RIFF\x04\x00\x00\x00WEBP'
         target.write_bytes(content)
         manifest = self.release / 'migrations' / relative
-        manifest.parent.mkdir(parents=True)
+        manifest.parent.mkdir(parents=True, exist_ok=True)
         manifest.write_text(json.dumps({'schemaVersion': 1, 'minio': [
             {'key': key, 'sha256': hashlib.sha256(content).hexdigest()}]}))
         return target
 
-    def test_complete_media_payload_reaches_backup(self):
+    def test_missing_media_manifest_is_rejected_before_backup(self):
         self.add_media_inputs()
-        self.assertEqual(self.run_inputs(), 86)
+        policy = json.loads((self.release / 'partial-data.json').read_text())
+        (self.release / 'migrations' / policy['mediaManifest']).unlink()
+        self.assertEqual(self.run_inputs(), 1)
+        self.assertFalse(self.marker.exists())
 
     def test_media_update_requires_stopped_api_before_database_work(self):
         self.add_media_inputs()

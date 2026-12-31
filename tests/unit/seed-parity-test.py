@@ -38,6 +38,19 @@ def fixture(root, catalog):
 
 
 class SeedParityTest(unittest.TestCase):
+    def test_chat_access_rename_keeps_reference_checks(self):
+        data = dict(users=[], chats=[], chatMessages=[], userNotifications=[])
+        settings = {'media': {'publicPrefix': '/media/', 'assetPrefix': 'assets/'}}
+        for name in ('chatAccess', 'contactChatAccess'):
+            errors = []
+            bad = dict(leftUserId='a', rightUserId='b', requestedBy='a')
+            audit.audit_chat_fixture({**data, name: [bad]}, 'demo', errors, None, settings)
+            self.assertEqual(errors, ['demo: invalid chat access reference'])
+        for extra in ({}, dict(chatAccess=[], contactChatAccess=[])):
+            errors = []
+            audit.audit_chat_fixture({**data, **extra}, 'demo', errors, None, settings)
+            self.assertEqual(errors, ['demo: expected exactly one chat access collection'])
+
     def test_two_consumers_keep_their_own_classification_and_policy_in_one_process(self):
         with tempfile.TemporaryDirectory() as directory:
             for name in ('first', 'second', 'first'):

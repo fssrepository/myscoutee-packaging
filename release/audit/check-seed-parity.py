@@ -101,10 +101,13 @@ def audit_chat_fixture(data, label, errors, root, settings):
         require(sender in members and readers <= members, 'invalid message member reference')
         require(set(message['messageSenderUserIds']) == {sender}
                 and set(message['messageReadByUserIds']) == readers, 'message lookup IDs differ')
-    for access in data['contactChatAccess']:
+    # Older pinned Template fixtures still use the pre-1.6.2 collection.
+    access_names = {'chatAccess', 'contactChatAccess'} & data.keys()
+    require(len(access_names) == 1, 'expected exactly one chat access collection')
+    for access in (row for name in access_names for row in data[name]):
         pair = {access['leftUserId'], access['rightUserId']}
         require(pair <= users.keys() and access['requestedBy'] in pair,
-                'invalid contact access reference')
+                'invalid chat access reference')
     for notification in notifications:
         require(notification['recipientUserId'] in users and notification['sourceType'] == 'user'
                 and notification['sourceId'] in users, 'invalid notification reference/domain')

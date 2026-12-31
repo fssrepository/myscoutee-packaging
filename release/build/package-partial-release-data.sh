@@ -11,7 +11,7 @@ output="$1"
 [[ ! -e "$output" ]] || { echo 'Output must not already exist.' >&2; exit 1; }
 python3 "$script_directory/../audit/check-seed-parity.py" --project-root "$repository"
 frontend="$(release_frontend_directory "$repository")"
-node "$frontend/scripts/audit-i18n-mongo-seed.js"
+npm --prefix "$frontend" run audit:i18n-seeds
 manifest="$(jq -r '.partialData.mediaManifest // empty' <<< "$RELEASE_SETTINGS")"
 media="$repository/server/docker/conf/minio/media"
 if [[ -n "$manifest" ]]; then
