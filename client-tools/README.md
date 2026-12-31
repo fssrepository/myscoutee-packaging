@@ -191,6 +191,38 @@ UI, not just the unchanged `1.0.0` version string.
 
 ## Install or reinstall
 
+### Download a GitHub release on the target
+
+Pass the full GitHub release DEB URL to the client. Configure SSH and the
+independently verified `RELEASE_PUBLIC_KEY_FINGERPRINT` in the client config.
+
+```bash
+npm --prefix config/packaging run client -- install "$GITHUB_RELEASE_DEB_URL"
+```
+
+The client uses SSH to start `/usr/share/<package>/client-tools/install.sh`
+on the server. That host must already have this installer. The server fetches
+the release manifest and public key alongside the DEB, verifies the fingerprint
+and signatures, then downloads and checks the package. A complete backup must
+succeed before installation. No SSH credentials or signing keys are sent to
+GitHub. The client requires a signed release by default.
+
+For a public repository that publishes checksum-only DEBs, you can enable
+local approval in the laptop's ignored `install.env`. Set
+`LOCAL_SIGNING_REPOSITORY` to the exact `owner/repository` and
+`LOCAL_SIGNING_KEY_PATH` to a private Ed25519 key file readable only by
+its owner. Its public key must match `RELEASE_PUBLIC_KEY_FINGERPRINT`.
+
+The client checks the GitHub asset digest against the published DEB checksum
+and signs the URL, size and digest locally. Only the approval, public key and
+metadata travel over SSH. The server verifies the approval and downloads the
+DEB directly. This authorizes that installation without changing the release.
+If signing assets exist, the server requires the original release signatures.
+Incomplete signatures, failed metadata requests or mismatched checksums stop
+the installation.
+
+### Install a file from the client
+
 For a trusted local source build on a QA host, transfer a checksum-verified
 `docker save` archive, load it, then run
 `install-temporary-image.sh install-local SERVICE sha256:IMAGE_ID` with the exact

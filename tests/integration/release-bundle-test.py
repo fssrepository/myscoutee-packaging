@@ -7,6 +7,7 @@ import itertools
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import tarfile
@@ -21,6 +22,119 @@ spec.loader.exec_module(bundle)
 
 
 class ReleaseBundle(unittest.TestCase):
+    def check_host_download(self, work, source, output, catalog, fingerprint):
+        # Execute both modes with a real signed DEB. Stop at the mandatory backup.
+        commands = work / 'commands'
+        commands.mkdir()
+        log = work / 'calls'
+        def stub(name, script):
+            file = commands / name
+            file.write_text('#!/bin/bash\nset -eu\necho "' + name + ' $*" >> "$CALLS"\n' + script)
+            file.chmod(0o755)
+        stub('ssh', 'printf "%s" "${!#}" > "$CALLS.ssh"')
+        stub('scp', 'exit 98')
+        stub('curl', '''
+while [[ "$1" != --output ]]; do shift; done
+cp "$RELEASE/${4##*/}" "$2"
+if [[ "$2" == *.deb && "$CORRUPT" == yes ]]; then printf x >> "$2"; fi
+''')
+        stub('dpkg-query', 'printf "%s" "$INSTALLED"')
+        stub('env', 'exit 91')
+        stub('apt-get', 'exit 92')
+        stub('dpkg', '''case "$1" in
+  --validate-version|--compare-versions) exec /usr/bin/dpkg "$@" ;;
+  *) exit 93 ;;
+esac''')
+        url = catalog['artifact_url']
+        config = work / 'install.env'
+        config.write_text(f'REMOTE_HOST=test.invalid\nREMOTE_USER=test\nRELEASE_PUBLIC_KEY_FINGERPRINT={fingerprint}\n')
+        def invoke(*args, corrupt='no', installed='1.6.1-go'):
+            log.write_text('')
+            (work / 'calls.ssh').unlink(missing_ok=True)
+            return subprocess.run(['bash', SOURCE / 'client-tools/install.sh', *args], text=True,
+                capture_output=True, env=dict(os.environ, CONFIG_FILE=str(config), CALLS=str(log),
+                RELEASE=str(output), CORRUPT=corrupt, INSTALLED=installed, MYSCOUTEE_PACKAGING_PROJECT_ROOT=str(source),
+                PATH=str(commands) + ':/usr/bin:/bin'))
+        result = invoke(url)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sum(line.startswith('ssh ') for line in log.read_text().splitlines()), 1)
+        self.assertNotIn('scp ', log.read_text())
+        self.assertNotIn('curl ', log.read_text())
+        self.assertIn('/client-tools/install.sh', log.read_text())
+        self.assertIn('--local', log.read_text())
+        result = invoke('--local', url, fingerprint)
+        self.assertEqual(result.returncode, 91, result.stderr)
+        self.assertIn('MYSCOUTEE_BACKUP_REQUIRE_COMPLETE=true', log.read_text())
+        self.assertNotIn('ssh ', log.read_text())
+        self.assertEqual(log.read_text().count('.deb\n'), 1)
+        for location, key, options, message in [
+                (url, 'sha256:' + '0'*64, {}, 'trusted fingerprint'),
+                (url, fingerprint, {'corrupt': 'yes'}, 'does not match signed release'),
+                (url, fingerprint, {'installed': '1.6.2-go'}, 'refusing downgrade'),
+                (url.replace('github.com', 'other.invalid'), fingerprint, {}, 'GitHub release DEB URL'),
+                (url.replace('/v1.6.1/', '/v1.6.2/'), fingerprint, {}, 'tag, product or Debian filename mismatch')]:
+            result = invoke('--local', location, key, **options)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(message, result.stderr)
+            self.assertNotIn('backup-production.sh', log.read_text())
+            if key != fingerprint or location != url:
+                self.assertNotIn('.deb\n', log.read_text())
+
+        def host_args():
+            command = (work / 'calls.ssh').read_text()
+            tokens = shlex.split(next(part for part in command.split(';') if '--local' in part))
+            return tokens[tokens.index('--local'):]
+
+        # A local signing key is never part of the server invocation.
+        key_path = work / 'test-private.pem'
+        repo = url.split('github.com/')[1].split('/releases/')[0]
+        config.write_text(config.read_text() + f'LOCAL_SIGNING_REPOSITORY={repo}\nLOCAL_SIGNING_KEY_PATH={key_path}\n')
+        release = output / 'v1.6.1'
+        asset = dict(name=url.split('/')[-1], browser_download_url=url, state='uploaded',
+                     size=catalog['artifact_size_bytes'], digest=catalog['artifact_sha256'])
+        listing = dict(tag_name='v1.6.1', draft=False, assets=[asset])
+        self.assertNotEqual(invoke(url).returncode, 0)
+        self.assertNotIn('ssh ', log.read_text())
+        release.write_text(json.dumps(listing))
+        result = invoke(url)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn(str(key_path), log.read_text())
+        self.assertNotIn(key_path.read_text().splitlines()[1], log.read_text())
+        self.assertNotIn('scp ', log.read_text())
+        self.assertFalse(any(line.startswith('curl ') and line.endswith('.deb') for line in log.read_text().splitlines()))
+        args = host_args()
+        self.assertEqual(args[:3], ['--local', url, fingerprint])
+        self.assertEqual(len(args), 7)
+        result = invoke(*args)
+        self.assertEqual(result.returncode, 91, result.stderr)
+        self.assertIn('MYSCOUTEE_BACKUP_REQUIRE_COMPLETE=true', log.read_text())
+        for index, value in [(1, url.replace('/example/', '/another/')), (3, '1'),
+                             (4, 'sha256:' + '0'*64), (6, base64.b64encode(bytes(64)).decode())]:
+            tampered = args.copy()
+            tampered[index] = value
+            result = invoke(*tampered)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertNotIn('curl ', log.read_text())
+            self.assertNotIn('backup-production.sh', log.read_text())
+        self.assertIn('does not match signed release', invoke(*args, corrupt='yes').stderr)
+        asset['digest'] = 'sha256:' + '0'*64
+        release.write_text(json.dumps(listing))
+        self.assertIn('checksum does not match', invoke(url).stderr)
+        self.assertNotIn('ssh ', log.read_text())
+        # Signed or partially signed releases never fall back, even with local approval enabled.
+        manifest = next(output.glob('*-release_*.json'))
+        listing['assets'].append({'name': manifest.name})
+        release.write_text(json.dumps(listing))
+        result = invoke(url)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(host_args(), ['--local', url, fingerprint])
+        original = manifest.read_bytes()
+        manifest.write_text('{}')
+        result = invoke('--local', url, fingerprint)
+        manifest.write_bytes(original)
+        self.assertIn('manifest schema', result.stderr)
+        self.assertNotIn('backup-production.sh', log.read_text())
+
     def test_native_and_minimal_project_complete_catalog(self):
         for project, suffix in itertools.product(('myscoutee', 'sample-template'), ('', '-java', '-go', '-rust', '-python', '-nodejs', '-dotnet', '-php')):
             version = '1.6.1' if suffix else '1.0.0'
@@ -109,6 +223,8 @@ class ReleaseBundle(unittest.TestCase):
                 self.assertEqual(catalog['artifact_size_bytes'], deb.stat().st_size)
                 self.assertEqual(catalog['artifact_url'], f'https://github.com/example/{project}/releases/download/v{version}/{deb.name}')
                 self.assertFalse(catalog['backup_required'])
+                if suffix == '-go':
+                    self.check_host_download(work, source, output, catalog, record['trustedPublicKeySpkiSha256'])
                 before = {name: (output / name).read_bytes() for name in record['upload']}
                 with self.assertRaisesRegex(ValueError, 'already exists'):
                     bundle.prepare_release(*args)

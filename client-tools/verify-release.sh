@@ -5,6 +5,10 @@ usage() {
   cat >&2 <<'USAGE'
 Usage:
   verify-release.sh ARTIFACT RELEASE_MANIFEST RELEASE_PUBLIC_KEY TRUSTED_SPKI_SHA256
+  verify-release.sh --deb-metadata RELEASE_MANIFEST RELEASE_PUBLIC_KEY TRUSTED_SPKI_SHA256
+
+--deb-metadata verifies the signatures and returns the expected Debian identity,
+size and SHA-256 for the installer to check on the remote host.
 
 Verifies a MyScoutee Debian package or client-tools archive against the
 detached Ed25519 metadata published beside a GitHub Release. The trusted
@@ -49,10 +53,11 @@ for command_name in base64 dpkg-deb jq od openssl sha256sum stat tar; do
   command -v "${command_name}" >/dev/null 2>&1 \
     || fail "missing required command: ${command_name}"
 done
-for input_path in \
-  "${ARTIFACT_PATH}" \
-  "${MANIFEST_PATH}" \
-  "${PUBLIC_KEY_PATH}"; do
+inputs=("$MANIFEST_PATH" "$PUBLIC_KEY_PATH")
+if [[ "$ARTIFACT_PATH" != --deb-metadata ]]; then
+  inputs+=("$ARTIFACT_PATH")
+fi
+for input_path in "${inputs[@]}"; do
   [[ -f "${input_path}" && ! -L "${input_path}" ]] \
     || fail "input must be a regular, non-symbolic-link file: ${input_path}"
 done
@@ -175,6 +180,16 @@ verify_metadata_signature() {
 
 verify_metadata_signature 0 "myscoutee-release-package-v1"
 verify_metadata_signature 1 "myscoutee-release-client-tools-v1"
+
+if [[ "$ARTIFACT_PATH" == --deb-metadata ]]; then
+  version="${DEBIAN_FILENAME#"${RELEASE_PROJECT_NAME}_"}"
+  version="${version%_amd64.deb}"
+  [[ "$DEBIAN_FILENAME" == "${RELEASE_PROJECT_NAME}_${version}_amd64.deb" ]] &&
+    release_project_parse_deb "${version/-qa./~qa.}" && [[ "$RELEASE_PRODUCT_VERSION" == "$RELEASE_VERSION" ]] \
+    || fail "invalid Debian identity for remote download"
+  jq -er '[.version, .artifacts[0].filename, .artifacts[0].sizeBytes, .artifacts[0].sha256] | @tsv' "$MANIFEST_PATH"
+  exit 0
+fi
 
 ARTIFACT_BASENAME="$(basename -- "${ARTIFACT_PATH}")"
 case "${ARTIFACT_BASENAME}" in

@@ -349,6 +349,12 @@ install -m 0644 \
   "${CLIENT_TOOLS_ARCHIVE}" \
   "${STAGING_DIR}/usr/share/${RELEASE_PROJECT_NAME}/$(basename "${CLIENT_TOOLS_ARCHIVE}")"
 
+# SSH invokes the installed client. Reuse the exact files from the operator bundle.
+host_client="${STAGING_DIR}/usr/share/${RELEASE_PROJECT_NAME}/client-tools"
+install -d -m 0755 "$host_client"
+tar -xzf "$CLIENT_TOOLS_ARCHIVE" --no-same-owner -C "$host_client" \
+  ./install.sh ./client-project.sh ./release-project.sh ./release-project.json ./verify-release.sh
+
 bash "${SCRIPT_DIR}/../audit/audit-package-credentials.sh" "${STAGING_DIR}"
 input_checks=()
 if [[ "${PACKAGE_IMAGES:-true}" == true ]]; then
